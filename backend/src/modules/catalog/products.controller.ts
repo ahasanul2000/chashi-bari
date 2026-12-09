@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
-import { AuthUser, can, CurrentUser, Perm } from '../../auth/decorators';
+import { AnyPerm, AuthUser, can, CurrentUser, Perm } from '../../auth/decorators';
 import { ListQuery, like, paginate } from '../../common/pagination';
 import { nextSimpleCode } from '../../common/sequence';
 import { parse, round3, zs } from '../../common/validation';
@@ -49,7 +49,7 @@ export class ProductsController {
   }
 
   /** Combobox-এর জন্য: variant খোঁজা (নাম, SKU, barcode), কোনো গুদামের stock সহ */
-  @Perm('products.view') @Get('variants/search')
+  @AnyPerm('products.view', 'pos.sell', 'wholesale.sell', 'orders.create') @Get('variants/search')
   async searchVariants(@Query('q') q = '', @Query('warehouseId') warehouseId: string, @Query('limit') limit = '20', @CurrentUser() u: AuthUser) {
     const wh = Number.isInteger(Number(warehouseId)) && Number(warehouseId) > 0 ? Number(warehouseId) : null;
     if (wh && u.warehouseIds && !u.warehouseIds.includes(wh)) return [];
@@ -58,7 +58,7 @@ export class ProductsController {
     const params: any[] = [like(q.trim()), q.trim(), Math.min(Number(limit) || 20, 50), whIds];
     const whFilter = `AND ($4::int[] IS NULL OR sl."warehouseId" = ANY($4::int[]))`;
     const rows = await this.ds.query(
-      `SELECT v.id, v.sku, v.name AS "variantName", v.barcode, v."sellPrice"::float AS "sellPrice", v."wholesalePrice"::float AS "wholesalePrice",
+      `SELECT v.id, v.sku, v.name AS "variantName", v.barcode, v."sellPrice"::float AS "sellPrice", v."wholesalePrice"::float AS "wholesalePrice", v."weightGrams",
               v."avgCost"::float AS "avgCost", p.id AS "productId", p.code AS "productCode", p.name AS "productName", un.label AS unit,
               COALESCE(SUM(sl."onHand"), 0)::float AS "onHand", COALESCE(SUM(sl.reserved), 0)::float AS reserved
        FROM product_variant v JOIN product p ON p.id = v."productId" LEFT JOIN lookup un ON un.id = p."unitId"

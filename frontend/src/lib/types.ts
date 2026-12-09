@@ -18,7 +18,7 @@ export interface Product {
 }
 export interface VariantHit {
   id: number; sku: string; variantName: string; barcode: string | null; sellPrice: number; wholesalePrice: number | null;
-  avgCost?: number; productId: number; productCode: string; productName: string; unit: string | null;
+  avgCost?: number; productId: number; productCode: string; productName: string; unit: string | null; weightGrams?: number | null;
   onHand: number; reserved: number; available: number; label: string;
 }
 export interface StockRow {
@@ -41,7 +41,7 @@ export interface Transfer {
 }
 export interface SupplierPayment {
   id: number; code: string; date: string; amount: number; note: string | null; voidedAt: string | null; voidReason: string | null;
-  method: string | null; supplier?: Ref; purchase?: { id: number; code: string } | null; createdBy?: string | null; createdAt?: string;
+  account: string | null; supplier?: Ref; purchase?: { id: number; code: string } | null; createdBy?: string | null; createdAt?: string;
 }
 export interface Purchase {
   id: number; code: string; date: string; status: 'received' | 'cancelled'; supplierInvoiceNo: string | null; note: string | null;
@@ -58,7 +58,7 @@ export interface LedgerRow { kind: string; id?: number; code: string | null; dat
 export interface Customer {
   id: number; code: string; name: string; phone: string | null; district: string | null; address: string | null;
   source: { id: number; label: string } | null; customerType: { id: number; label: string } | null;
-  blacklisted: boolean; notes: string | null; createdAt: string;
+  blacklisted: boolean; notes: string | null; createdAt: string; creditLimit?: number | null; stats?: CustomerStats;
 }
 export interface Role { id: number; name: string; description: string | null; permissions: string[]; isOwner: boolean; userCount?: number }
 export interface User {
@@ -74,7 +74,55 @@ export interface CourierAccount {
   note: string | null; credentials: Record<string, string>; createdAt: string;
 }
 export interface Dashboard {
-  products: number; variants: number; lowStock: number; outOfStock: number; customers: number; inTransit: number;
+  products: number; variants: number; lowStock: number; outOfStock: number; customers: number; transfersInTransit: number;
   attention: { id: number; sku: string; productName: string; variantName: string; onHand: number; minStock: number }[];
   stockValue?: number; supplierDue?: number; purchasesThisMonth?: { total: number; count: number };
+  sales?: { todaySales: number; todayCount: number; monthSales: number; monthCount: number };
+  pipeline?: Partial<Record<'pending' | 'confirmed' | 'packed' | 'shipped', { count: number; amount: number }>>;
+  ordersToday?: number; returnPending?: number; trend?: { date: string; sales: number; orders: number }[];
+  monthProfit?: { beforeExpenses: number; expenses: number; net: number }; expensesThisMonth?: number;
+  accounts?: { id: number; name: string; type: string; balance: number }[]; courierDue?: number; inTransit?: { count: number; cod: number }; customerDue?: number;
 }
+
+// ───────── Phase 3: বিক্রি ও টাকা ─────────
+export interface Account { id: number; name: string; type: 'cash' | 'mobile' | 'bank' | 'other'; number: string | null; active: boolean; isDefault: boolean; sortOrder?: number; note?: string | null; balance?: number; lastDate?: string | null }
+export interface DeliveryZone { id: number; name: string; charge: number; baseWeightGrams: number; extraPerKg: number; sortOrder: number; active: boolean; isDefault: boolean }
+export interface CourierOption { id: number; name: string; provider: string; isDefault: boolean }
+export interface OrderSettings { codAlertDays: number; riskReturns: number; defaultPackagingCost: number; requireAdvanceForRisky: boolean }
+
+export type OrderChannel = 'online' | 'pos' | 'wholesale';
+export type OrderStatus = 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'partial' | 'returned' | 'cancelled' | 'completed';
+export interface OrderItem {
+  id: number; quantity: number; unitPrice: number; lineTotal: number; returnedQty: number; damagedQty: number; unitCost?: number | null;
+  variant: { id: number; sku: string; name: string; productName: string; weightGrams: number | null; sellPrice: number; wholesalePrice: number | null };
+}
+export interface OrderEvent { id: number; from: string | null; to: string; note: string | null; user: string | null; at: string }
+export interface CustomerPaymentRow {
+  id: number; code: string; date: string; kind: 'receive' | 'refund'; amount: number; account: string | { id: number; name: string }; note: string | null;
+  voidedAt: string | null; voidReason: string | null; customer?: { id: number; code: string; name: string } | null; order?: { id: number; code: string } | null; createdBy?: string | null; createdAt?: string;
+}
+export interface Order {
+  id: number; code: string; channel: OrderChannel; status: OrderStatus; date: string; saleDate: string | null;
+  customer: { id: number; code: string; name: string; blacklisted: boolean } | null;
+  customerName: string | null; customerPhone: string | null; address: string | null; district: string | null;
+  source: { id: number; label: string } | null; warehouse: { id: number; name: string }; zone: { id: number; name: string } | null;
+  subtotal: number; deliveryCharge: number; discount: number; total: number; finalTotal: number | null; paid: number; due: number;
+  courier: { id: number; name: string; provider: string } | null; trackingCode: string | null;
+  codAmount: number | null; codCollected: number | null; courierCharge: number; codCharge: number; returnCharge: number; packagingCost: number;
+  /** courier-এর কাছে পাওনা (মাইনাস = আমরা দেব) */
+  courierNet: number; returnReceivedAt: string | null; shippedAt: string | null; closedAt: string | null;
+  note: string | null; cancelReason: string | null; createdBy: string | null; createdAt: string; updatedAt: string; itemCount?: number;
+  // শুধু বিস্তারিত (GET /orders/:id)
+  items?: OrderItem[]; keptValue?: number; cogs?: number | null; profit?: number | null; damagedCost?: number;
+  events?: OrderEvent[]; payments?: CustomerPaymentRow[]; payout?: { id: number; code: string; date: string } | null;
+}
+export interface CustomerStats { orders: number; delivered: number; returned: number; cancelled: number; spent: number; lastOrder: string | null; returnRate: number; risky: boolean; riskReturns: number; due?: number }
+export interface Expense {
+  id: number; code: string; date: string; amount: number; payee: string | null; note: string | null; voidedAt: string | null; voidReason: string | null;
+  type: { id: number; label: string }; account: { id: number; name: string }; createdBy: string | null; createdAt: string;
+}
+export interface AccountEntryRow { id: number; date: string; kind: string; amount: number; refType: string | null; refId: number | null; refCode: string | null; note: string | null; createdAt: string; createdBy: string | null; balance: number }
+export interface AccountTransfer { id: number; code: string; date: string; amount: number; fee: number; note: string | null; voidedAt: string | null; voidReason: string | null; fromAccount: { id: number; name: string }; toAccount: { id: number; name: string }; createdBy: string | null; createdAt: string }
+export interface CodSummaryRow { id: number; name: string; provider: string; active: boolean; inTransit: number; inTransitCod: number; unsettled: number; receivable: number; oldestDate: string | null; overdue: number }
+export interface UnsettledOrder { id: number; code: string; status: OrderStatus; saleDate: string; trackingCode: string | null; customerName: string | null; codAmount: number | null; codCollected: number | null; courierCharge: number; codCharge: number; returnCharge: number; net: number; age: number; overdue: boolean }
+export interface CourierPayout { id: number; code: string; date: string; amount: number; reference: string | null; note: string | null; voidedAt: string | null; voidReason: string | null; courier: { id: number; name: string }; account: { id: number; name: string }; createdBy: string | null; createdAt: string; itemCount?: number; items?: { id: number; amount: number; order: { id: number; code: string; status: OrderStatus; trackingCode: string | null; customerName: string | null; saleDate: string | null } }[] }

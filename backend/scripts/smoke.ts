@@ -60,10 +60,40 @@ async function main() {
   const dash = await ok('GET', '/dashboard');
   assert.ok(dash.stockValue >= 6100); step(`dashboard: stock মূল্য ${dash.stockValue}`);
 
+  // ── Phase 3: বিক্রি ও টাকা ──
+  const v = p.variants[1];
+  const zone = (await ok('GET', '/delivery-zones')).find((z: any) => z.isDefault);
+  const phone = '017' + String(Date.now()).slice(-8);
+  const ord = await ok('POST', '/orders', { channel: 'online', date: today, warehouseId: wh.id, zoneId: zone.id, deliveryCharge: zone.charge, discount: 0, confirm: true,
+    customer: { name: 'Smoke ক্রেতা', phone, address: 'মিরপুর, ঢাকা', district: 'ঢাকা' }, items: [{ variantId: v.id, quantity: 2, unitPrice: 800 }], payments: [{ accountId: cash.id, amount: 100 }] });
+  assert.equal(ord.status, 'confirmed'); step(`অনলাইন অর্ডার ${ord.code}: মোট ${ord.total}, advance ${ord.paid}`);
+  const byPhone = await ok('GET', `/customers/by-phone/${phone}`);
+  assert.equal(byPhone.stats.orders, 1); step('ফোনে customer ও তার হিসাব পাওয়া যায়');
+  const cour = (await ok('GET', '/couriers/options'))[0];
+  await ok('POST', `/orders/${ord.id}/ship`, { courierId: cour.id, trackingCode: 'SM1', courierCharge: 60 });
+  await ok('POST', `/orders/${ord.id}/deliver`, { date: today, codCharge: 10 });
+  const od = await ok('GET', `/orders/${ord.id}`);
+  assert.equal(od.codCollected, od.total - 100); assert.equal(od.profit, od.total - 2 * 610 - 70); step(`delivered: লাভ ${od.profit}`);
+  const un = await ok('GET', `/cod/unsettled?courierId=${cour.id}`);
+  const mine = un.find((r: any) => r.id === ord.id);
+  const bkash = (await ok('GET', '/accounts')).find((a: any) => a.type === 'mobile') ?? cash;
+  const before = (await ok('GET', '/accounts')).find((a: any) => a.id === bkash.id).balance;
+  await ok('POST', '/cod/payouts', { date: today, courierId: cour.id, accountId: bkash.id, reference: 'SMOKE', items: [{ orderId: ord.id, amount: mine.net }] });
+  const after = (await ok('GET', '/accounts')).find((a: any) => a.id === bkash.id).balance;
+  assert.equal(Math.round((after - before) * 100) / 100, mine.net); step(`COD payout ${mine.net} → ${bkash.name}`);
+  const pos = await ok('POST', '/orders', { channel: 'pos', date: today, warehouseId: wh.id, items: [{ variantId: v.id, quantity: 1, unitPrice: 800 }], payments: [{ accountId: cash.id, amount: 800 }] });
+  assert.equal(pos.status, 'completed'); step(`দোকানে বিক্রি ${pos.code}`);
+  const types = await ok('GET', '/lookups?type=expense_type');
+  await ok('POST', '/expenses', { date: today, typeId: types[0].id, accountId: cash.id, amount: 250, payee: 'smoke' });
+  const pl = await ok('GET', `/reports/profit?from=${today}&to=${today}`);
+  assert.ok(pl.total.revenue >= od.finalTotal + 800); assert.ok(pl.total.expenses >= 250); step(`লাভ-ক্ষতি: বিক্রি ${pl.total.revenue}, নিট ${pl.total.netProfit}`);
+  const d2 = await ok('GET', '/dashboard');
+  assert.ok(d2.sales.todaySales >= od.finalTotal + 800); step(`dashboard: আজকের বিক্রি ${d2.sales.todaySales}`);
+
   const roles = await ok('GET', '/roles');
   const packing = roles.find((r: any) => r.name === 'Packing');
   const copy = await ok('POST', `/roles/${packing.id}/copy`);
-  await ok('PUT', `/roles/${copy.id}`, { name: copy.name, permissions: [...copy.permissions, 'stock.adjust'] });
+  await ok('PUT', `/roles/${copy.id}`, { name: copy.name, permissions: [...copy.permissions, 'stock.adjust', 'orders.view'] });
   step(`role copy: ${copy.name}`);
   const uname = `rafi${Date.now() % 100000}`;
   await ok('POST', '/users', { name: 'Rafi', username: uname, password: 'packing123', roleIds: [copy.id], warehouseIds: [wh2.id] });
@@ -73,6 +103,11 @@ async function main() {
   assert.equal((await call('POST', '/purchases', {}, t2)).status, 403); step('staff কেনা লিখতে পারে না (403)');
   const other = await call('POST', '/stock/adjustments', { type: 'wastage', warehouseId: wh.id, date: today, lines: [{ variantId: p.variants[1].id, quantity: 1 }] }, t2);
   assert.equal(other.status, 403); step('অন্য গুদামে staff আটকায় (403)');
+  assert.equal((await call('GET', `/orders/${ord.id}`, undefined, t2)).status, 404); step('অন্য গুদামের অর্ডার staff দেখে না');
+  assert.equal((await call('POST', '/orders', { channel: 'pos' }, t2)).status, 403); step('packing staff দোকানে বিক্রি করতে পারে না (403)');
+  assert.equal((await call('GET', '/reports/profit', undefined, t2)).status, 403); step('staff লাভ-ক্ষতি দেখে না (403)');
+  const accs = await ok('GET', '/accounts', undefined, t2);
+  assert.ok(!('balance' in accs[0])); step('staff account-এর balance দেখে না');
 
   const owner = roles.find((r: any) => r.isOwner);
   const users = await ok('GET', '/users');

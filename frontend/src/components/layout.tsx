@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Dialog as D } from 'radix-ui';
 import {
-  ArrowLeftRight, Boxes, ChevronLeft, ClipboardList, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Moon,
-  Package, Settings, ShieldCheck, ShoppingBasket, Sun, Truck, UserCog, Users, type LucideIcon,
+  ArrowLeftRight, BarChart3, Boxes, ChevronLeft, ClipboardList, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Moon,
+  Package, PackageCheck, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingBasket, ShoppingCart, Store, Sun, Truck, UserCog, Users, Wallet, WalletCards, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,15 @@ import { C, L } from '@/i18n/common';
 interface NavItem { to: string; label: Msg; icon: LucideIcon; perm?: string[] }
 const NAV: { label: Msg | null; items: NavItem[] }[] = [
   { label: null, items: [{ to: '/', label: L.navDashboard, icon: LayoutDashboard, perm: ['dashboard.view'] }] },
+  {
+    label: L.navGroupSales, items: [
+      { to: '/orders', label: L.navOrders, icon: ShoppingCart, perm: ['orders.view'] },
+      { to: '/pos', label: L.navPos, icon: Store, perm: ['pos.sell', 'wholesale.sell'] },
+      { to: '/sales', label: L.navSales, icon: ReceiptText, perm: ['orders.view', 'pos.sell', 'wholesale.sell'] },
+      { to: '/customers', label: L.navCustomers, icon: Users, perm: ['customers.view'] },
+      { to: '/customer-payments', label: L.navCustomerPayments, icon: WalletCards, perm: ['customers.balance'] },
+    ],
+  },
   {
     label: L.navGroupCatalog, items: [
       { to: '/products', label: L.navProducts, icon: Package, perm: ['products.view'] },
@@ -30,10 +39,17 @@ const NAV: { label: Msg | null; items: NavItem[] }[] = [
       { to: '/supplier-payments', label: L.navSupplierPayments, icon: HandCoins, perm: ['suppliers.balance'] },
     ],
   },
-  { label: L.navGroupSales, items: [{ to: '/customers', label: L.navCustomers, icon: Users, perm: ['customers.view'] }] },
+  {
+    label: L.navGroupMoney, items: [
+      { to: '/cod', label: L.navCod, icon: PackageCheck, perm: ['cod.view'] },
+      { to: '/expenses', label: L.navExpenses, icon: Receipt, perm: ['expenses.view'] },
+      { to: '/accounts', label: L.navAccounts, icon: Wallet, perm: ['accounts.view'] },
+      { to: '/reports', label: L.navReports, icon: BarChart3, perm: ['reports.sales', 'reports.profit'] },
+    ],
+  },
   {
     label: L.navGroupAdmin, items: [
-      { to: '/settings', label: L.navSettings, icon: Settings, perm: ['settings.lists', 'settings.business', 'warehouses.manage', 'couriers.manage'] },
+      { to: '/settings', label: L.navSettings, icon: Settings, perm: ['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage'] },
       { to: '/staff', label: L.navStaff, icon: UserCog, perm: ['users.manage'] },
       { to: '/roles', label: L.navRoles, icon: ShieldCheck, perm: ['roles.manage'] },
       { to: '/audit', label: L.navAudit, icon: ClipboardList, perm: ['audit.view'] },
@@ -143,10 +159,10 @@ export function AppLayout() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <aside className="hidden w-60 shrink-0 flex-col bg-sidebar lg:flex">
+      <aside className="no-print hidden w-60 shrink-0 flex-col bg-sidebar lg:flex">
         <div className="flex h-15 items-center border-b border-white/5 px-3"><Brand /></div>
         <SideNav />
-        <div className="border-t border-white/5 px-5 py-3 text-[11px] text-sidebar-muted">v0.2 · Phase 2</div>
+        <div className="border-t border-white/5 px-5 py-3 text-[11px] text-sidebar-muted">v0.3 · Phase 3</div>
       </aside>
 
       <D.Root open={mobile} onOpenChange={setMobile}>

@@ -134,6 +134,13 @@ export class SettingsController {
   // ───── Courier account ─────
   @Perm('couriers.manage') @Get('couriers/providers') providers() { return COURIER_PROVIDERS.map((p) => ({ ...p, label: trm(p.label) })); }
 
+  /** ship করার সময় courier বাছতে: শুধু নাম (credential নয়), যেকোনো login করা user */
+  @Get('couriers/options')
+  async courierOptions() {
+    const rows = await this.couriers.find({ where: { active: true }, order: { isDefault: 'DESC', name: 'ASC' } });
+    return rows.map((c) => ({ id: c.id, name: c.name, provider: c.provider, isDefault: c.isDefault }));
+  }
+
   @Perm('couriers.manage') @Get('couriers')
   async listCouriers() {
     const rows = await this.couriers.createQueryBuilder('c').addSelect('c.credentials').orderBy('c.provider').addOrderBy('c.name').getMany();

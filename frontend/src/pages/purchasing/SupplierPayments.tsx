@@ -8,7 +8,8 @@ import { toast } from 'sonner';
 import { Ban, MoreHorizontal, Plus } from 'lucide-react';
 import { get, post, type Page } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useAction, useInvalidate, useLookups } from '@/lib/queries';
+import { useAccounts, useAction, useInvalidate } from '@/lib/queries';
+import { SA } from '@/i18n/sales';
 import type { Purchase, Supplier, SupplierPayment } from '@/lib/types';
 import { date, money, today } from '@/lib/utils';
 import { Can, PageHeader } from '@/components/layout';
@@ -59,7 +60,7 @@ export function PaymentsTable({ state, data, loading, fetching, error, toolbar, 
     { id: 'date', header: t(C.date), sortKey: 'date', cell: (p) => date(p.date), csv: (p) => p.date },
     ...(hideSupplier ? [] : [{ id: 'supplier', header: t(C.supplier), cell: (p: SupplierPayment) => p.supplier ? <Link to={`/suppliers/${p.supplier.id}`} className="font-medium hover:underline">{p.supplier.name}</Link> : '—', csv: (p: SupplierPayment) => p.supplier?.name }]),
     { id: 'purchase', header: t(SU.purchaseNo), cell: (p) => p.purchase ? <Link to={`/purchases?open=${p.purchase.id}`} className="num text-xs font-medium text-primary hover:underline">{p.purchase.code}</Link> : <Muted>{t(SU.general)}</Muted>, csv: (p) => p.purchase?.code },
-    { id: 'method', header: t(SU.method), cell: (p) => p.method ?? <Muted>—</Muted>, csv: (p) => p.method },
+    { id: 'method', header: t(SA.account), cell: (p) => p.account ?? <Muted>—</Muted>, csv: (p) => p.account },
     { id: 'amount', header: t(C.amount), align: 'right', fixed: true, cell: (p) => <span className={p.voidedAt ? 'text-muted-foreground line-through' : 'font-semibold'}>{money(p.amount)}</span>, csv: (p) => p.amount },
     { id: 'status', header: '', cell: (p) => p.voidedAt ? <Badge tone="red" title={p.voidReason ?? ''}>{t(SU.voided)}</Badge> : null },
     { id: 'note', header: t(C.note), defaultHidden: true, cell: (p) => <span className="line-clamp-1 max-w-56 text-muted-foreground">{p.voidedAt ? t(SU.voidedX(p.voidReason ?? '')) : p.note ?? '—'}</span>, csv: (p) => p.note },
@@ -88,7 +89,7 @@ export function PaymentsTable({ state, data, loading, fetching, error, toolbar, 
 
 const schema = z.object({
   supplierId: z.string().min(1, zm(SU.supplierRequired)), purchaseId: z.string(), date: z.string().min(1, zm(SU.dateRequired)),
-  amount: z.string().refine((v) => Number(v) > 0, zm(SU.amountRequired)), methodId: z.string(), note: z.string().max(1000),
+  amount: z.string().refine((v) => Number(v) > 0, zm(SU.amountRequired)), methodId: z.string().min(1, zm(SA.account)), note: z.string().max(1000),
 });
 
 /** Supplier-কে টাকা দেওয়া। purchase দিলে সেই কেনার বিপরীতে। */
@@ -97,11 +98,11 @@ export function PaymentDialog({ open, onOpenChange, supplierId, purchase }: {
 }) {
   const invalidate = useInvalidate();
   const suppliers = useSupplierOptions(open);
-  const methods = useLookups('payment_method');
+  const methods = useAccounts();
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { supplierId: '', purchaseId: '', date: today(), amount: '', methodId: '', note: '' } });
   const sid = form.watch('supplierId');
   useEffect(() => {
-    if (open) form.reset({ supplierId: supplierId ? String(supplierId) : '', purchaseId: purchase ? String(purchase.id) : '', date: today(), amount: purchase ? String(purchase.due) : '', methodId: methods.options[0]?.value ?? '', note: '' });
+    if (open) form.reset({ supplierId: supplierId ? String(supplierId) : '', purchaseId: purchase ? String(purchase.id) : '', date: today(), amount: purchase ? String(purchase.due) : '', methodId: methods.defaultId, note: '' });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const supplier = useQuery({ queryKey: ['/suppliers', Number(sid)], queryFn: () => get<Supplier>(`/suppliers/${sid}`), enabled: open && !!sid });
@@ -114,7 +115,7 @@ export function PaymentDialog({ open, onOpenChange, supplierId, purchase }: {
   const submit = form.handleSubmit(async (v) => {
     try {
       const r = await post<{ code: string }>('/supplier-payments', {
-        supplierId: Number(v.supplierId), purchaseId: v.purchaseId ? Number(v.purchaseId) : null, date: v.date, amount: Number(v.amount), methodId: v.methodId || null, note: v.note || null,
+        supplierId: Number(v.supplierId), purchaseId: v.purchaseId ? Number(v.purchaseId) : null, date: v.date, amount: Number(v.amount), accountId: Number(v.methodId), note: v.note || null,
       });
       await invalidate('/supplier-payments', '/suppliers', '/purchases', '/dashboard');
       toast.success(t(SU.paidToast(r.code, money(Number(v.amount)))));
@@ -139,7 +140,7 @@ export function PaymentDialog({ open, onOpenChange, supplierId, purchase }: {
           <MoneyField form={form} name="amount" label={t(C.amount)} required />
           <DateField form={form} name="date" required />
         </div>
-        <SelectField form={form} name="methodId" label={t(SU.method)} options={methods.options} clearable placeholder={t(C.select)} />
+        <SelectField form={form} name="methodId" label={t(SA.account)} options={methods.options} clearable placeholder={t(C.select)} />
         <TextareaField form={form} name="note" label={t(C.note)} rows={2} placeholder={t(SU.payNotePh)} />
         <button type="submit" hidden />
       </form>

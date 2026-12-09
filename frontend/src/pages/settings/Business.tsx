@@ -12,6 +12,8 @@ import { SelectField, SwitchField, TextField, TextareaField, applyServerError } 
 import { t, zm } from '@/i18n';
 import { C } from '@/i18n/common';
 import { ST } from '@/i18n/admin';
+import { OrderRulesCard } from './OrderRules';
+import { useAuth } from '@/lib/auth';
 
 interface Business { name: string; phone: string; email: string; address: string; website: string; logo: string | null }
 interface Invoice { paperSize: 'A4' | 'A5' | 'thermal80'; footerNote: string; showSku: boolean; showCustomerPhone: boolean; showLogo: boolean }
@@ -24,7 +26,8 @@ const bizSchema = z.object({
 const invSchema = z.object({ paperSize: z.enum(['A4', 'A5', 'thermal80']), footerNote: z.string().max(500), showSku: z.boolean(), showCustomerPhone: z.boolean(), showLogo: z.boolean() });
 
 export default function BusinessSettings() {
-  return <div className="space-y-6"><BusinessCard /><InvoiceCard /></div>;
+  const { can } = useAuth();
+  return <div className="space-y-6"><BusinessCard />{can('settings.business') && <OrderRulesCard />}<InvoiceCard /></div>;
 }
 
 function BusinessCard() {

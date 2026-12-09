@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -14,7 +15,8 @@ import { ST } from '@/i18n/admin';
 
 export default function ListsSettings() {
   const types = useQuery({ queryKey: ['/lookups/types'], queryFn: () => get<{ type: string; label: string }[]>('/lookups/types'), staleTime: Infinity });
-  const [type, setType] = useState<string>('category');
+  const [sp] = useSearchParams();
+  const [type, setType] = useState<string>(sp.get('type') || 'category');
   const current = types.data?.find((t) => t.type === type);
   return (
     <div className="grid gap-4 md:grid-cols-[13rem_1fr]">

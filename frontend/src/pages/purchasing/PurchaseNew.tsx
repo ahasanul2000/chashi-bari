@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Plus, Save } from 'lucide-react';
 import { post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useInvalidate, useLookups, useWarehouses } from '@/lib/queries';
+import { useAccounts, useInvalidate, useWarehouses } from '@/lib/queries';
 import { cn, money, qty, today } from '@/lib/utils';
 import { PageHeader } from '@/components/layout';
 import { Button, Card, Tip } from '@/components/ui/core';
@@ -40,7 +40,7 @@ export default function PurchaseNew() {
   const invalidate = useInvalidate();
   const wh = useWarehouses({ onlyMine: true });
   const suppliers = useSupplierOptions();
-  const methods = useLookups('payment_method');
+  const methods = useAccounts();
   const canPay = can('suppliers.pay');
   const [newSupplier, setNewSupplier] = useState(false);
   const L = useLines();
@@ -50,7 +50,7 @@ export default function PurchaseNew() {
     defaultValues: { supplierId: sp.get('supplierId') ?? '', warehouseId: '', date: today(), supplierInvoiceNo: '', discount: '', otherCost: '', note: '', payAmount: '', payMethodId: '' },
   });
   useEffect(() => { if (!form.getValues('warehouseId') && wh.defaultId) form.setValue('warehouseId', wh.defaultId); }, [wh.defaultId, form]);
-  useEffect(() => { if (!form.getValues('payMethodId') && methods.options[0]) form.setValue('payMethodId', methods.options[0].value); }, [methods.options, form]);
+  useEffect(() => { if (!form.getValues('payMethodId') && methods.defaultId) form.setValue('payMethodId', methods.defaultId); }, [methods.options, form]);
   const [discount, otherCost, payAmount] = form.watch(['discount', 'otherCost', 'payAmount']);
 
   const subtotal = L.lines.reduce((s, l) => s + n(l.quantity) * n(l.price), 0);
@@ -77,7 +77,7 @@ export default function PurchaseNew() {
         supplierId: Number(v.supplierId), warehouseId: Number(v.warehouseId), date: v.date, supplierInvoiceNo: v.supplierInvoiceNo || null,
         discount: n(v.discount), otherCost: n(v.otherCost), note: v.note || null,
         items: L.lines.map((l) => ({ variantId: l.variantId, quantity: n(l.quantity), unitPrice: n(l.price) })),
-        payment: canPay && n(v.payAmount) > 0 ? { amount: n(v.payAmount), methodId: v.payMethodId || null } : undefined,
+        payment: canPay && n(v.payAmount) > 0 ? { amount: n(v.payAmount), accountId: v.payMethodId ? Number(v.payMethodId) : null } : undefined,
       });
       await invalidate('/purchases', '/stock', '/products', '/suppliers', '/supplier-payments', '/dashboard');
       toast.success(t(PU.savedToast(r.code)));

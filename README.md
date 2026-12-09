@@ -1,6 +1,6 @@
 # Chashi Bari — ব্যবসা পরিচালনা (Admin Panel)
 
-**এখন পর্যন্ত (Phase 2):** পণ্য ও size/variant, একাধিক গুদামের stock, গুদাম বদল (transfer), কেনা ও supplier-এর হিসাব, customer, settings (dynamic তালিকা, গুদাম, courier account, invoice), নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English দুই ভাষা।
+**এখন পর্যন্ত (Phase 3):** অনলাইন অর্ডার (confirm → pack → ship → delivered/return), দোকানে বিক্রি (POS), wholesale ও বাকিতে বিক্রি, invoice/label/receipt ছাপা, COD ও courier payout মেলানো, খরচ, টাকার account (Cash, bKash, ব্যাংক), লাভ-ক্ষতি ও অন্যান্য report। সাথে Phase 2-এর সব: পণ্য ও size, একাধিক গুদামের stock, transfer, কেনা ও supplier-এর হিসাব, customer, settings, নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English।
 
 | অংশ | প্রযুক্তি |
 |---|---|
@@ -32,7 +32,7 @@
 
 ```sh
 cd backend
-npm test          # stock, গড় দাম, transfer, কেনা বাতিল, supplier বাকি — আলাদা test database-এ (DB_NAME_test)
+npm test          # stock, গড় দাম, transfer, কেনা, অর্ডারের পুরো চক্র, COD, বাকি, account, লাভ-ক্ষতি — আলাদা test database-এ (DB_NAME_test)
 npm run smoke     # চালু server-এর উপর পুরো API একবার ঘুরে দেখে (dev database-এ নমুনা তথ্য তৈরি করে)
 ```
 
@@ -58,7 +58,14 @@ Server চালু হলে বাকি migration নিজে থেকে �
 - **গড় ক্রয় মূল্য** — কেনা, শুরুর stock আর দাম-সহ সমন্বয়ে weighted average। কেনার গাড়িভাড়া ও ছাড় পণ্যের দামের অনুপাতে ভাগ হয়ে আসল খরচে যোগ হয়।
 - **Transfer** — পাঠালে আগের গুদাম থেকে কমে ("পথে আছে"), গ্রহণ করলে নতুন গুদামে যোগ হয়। বাতিল করলে মাল ফেরত।
 - **Supplier বাকি** = শুরুর বাকি + কেনা − পরিশোধ। কেনা বাতিল হলে দেওয়া টাকা অগ্রিম হিসেবে থাকে।
-- **নম্বর** — `PU-2612-0001` (কেনা), `TR-…` (transfer), `SP-…` (পরিশোধ), `OS/WS/ADJ-…` (stock ঠিক করা)। মাস অনুযায়ী নতুন করে গোনা শুরু।
+- **অনলাইন অর্ডার** — Confirm করলে মাল আটকে যায় (বিক্রিযোগ্য = হাতে আছে − আটকানো)। Ship করলে হাতের stock কমে, আর সেই মুহূর্তের গড় ক্রয় মূল্য অর্ডারের লাইনে লেখা থাকে। COD = মোট বিল − advance। Ship-এর পরে পণ্য বা দাম বদলানো যায় না।
+- **বিক্রি কবে গোনা** — অনলাইনে delivered (বা আংশিক delivered) হওয়ার দিনে; দোকান ও wholesale-এ বিক্রির দিনেই। Return হলে বিক্রি নেই, courier ও return charge ক্ষতি; রেখে দেওয়া advance আয়।
+- **ফেরত মাল** — গুদামে পৌঁছে "ভালো" আর "নষ্ট" গুনে নিতে হয়। ভালোটা যে দামে বের হয়েছিল সেই দামে stock-এ ফেরে, নষ্টটা ক্ষতি।
+- **Courier-এর কাছে পাওনা** = আদায় − courier charge − COD charge − return charge (return হলে মাইনাস)। Courier টাকা পাঠালে **COD** পাতায় কোন কোন অর্ডারের টাকা, তা বেছে payout লিখুন; টাকা account-এ ঢোকে। Settings-এর দিন পার হলে সতর্কতা।
+- **টাকা** — প্রতিটা টাকার আসা-যাওয়া `account_entry`-এ এক সারি (+ ঢুকল, − বেরোল): advance, দোকানের টাকা, বাকি আদায়, courier payout, supplier payment, খরচ, refund, account-এর মধ্যে transfer। কিছু মোছা হয় না; বাতিল করলে উল্টো সারি পড়ে। Account-এর balance = সব সারির যোগফল।
+- **Customer-এর বাকি** = দোকান/wholesale বিক্রি − পাওয়া টাকা। অর্ডার না বেছে টাকা নিলে পুরনো invoice আগে শোধ হয়। বাকির সীমা পার হলে বিক্রি আটকায় (Manager ছাড়া)। ২টা (settings-এ বদলানো যায়) return হলে customer "ঝুঁকিপূর্ণ"।
+- **লাভ-ক্ষতি** = বিক্রি + রাখা advance − বিক্রি হওয়া মালের ক্রয় মূল্য − courier/COD charge − packaging − return-এর ক্ষতি − খরচ (transfer charge সহ) − নষ্ট/সমন্বয়ে stock-এর ক্ষতি।
+- **নম্বর** — `CB-2612-0001` (অনলাইন অর্ডার), `PS-…` (দোকান), `WH-…` (wholesale), `CP-…` (customer-এর টাকা), `CO-…` (courier payout), `EX-…` (খরচ), `AT-…` (account transfer), `PU-…` (কেনা), `TR-…` (transfer), `SP-…` (supplier payment), `OS/WS/ADJ-…` (stock ঠিক করা)। মাস অনুযায়ী নতুন করে গোনা শুরু।
 
 ## অনুমতি
 
@@ -67,7 +74,10 @@ Server চালু হলে বাকি migration নিজে থেকে �
 গোপন তথ্য server থেকেই আসে না, শুধু লুকানো নয়:
 - ক্রয় মূল্য, লাভ, stock-এর দাম দেখতে `products.cost` লাগে
 - supplier-এর বাকি দেখতে `suppliers.balance` লাগে
-- customer-এর ফোন ও ঠিকানা দেখতে `customers.contact` লাগে
+- customer-এর ফোন ও ঠিকানা দেখতে `customers.contact` লাগে (অর্ডার নিতে বা ship করতে যা লাগে, তা অর্ডারের ভেতরে দেখা যায়)
+- customer-এর বাকি `customers.balance`, account-এর balance `accounts.view`, courier-এর কাছে পাওনা `cod.view`, লাভ-ক্ষতি `reports.profit` + `products.cost`
+
+Default role: **Order Entry** (অর্ডার নেওয়া), **Packing** (pack ও ship), **Shop** (দোকানে বিক্রি), **Accounts** (টাকা, খরচ, COD, report), **Manager** (staff ও role ছাড়া সব)।
 
 Owner সব পায়, নতুন module এলেও। শেষ চালু Owner-কে সরানো যায় না।
 
@@ -75,11 +85,11 @@ Owner সব পায়, নতুন module এলেও। শেষ চা�
 
 উপরের **বাংলা | EN** বোতাম দিয়ে ভাষা বদলায় (Login পাতাতেও আছে)। পছন্দ browser-এ মনে থাকে; শুরুতে বাংলা।
 
-- App-এর সব লেখা `frontend/src/i18n/`-এ, প্রতিটা `['বাংলা', 'English']` জোড়া: `common.ts` (সাধারণ শব্দ ও menu), `stock.ts`, `purchasing.ts`, `admin.ts`। Page-এ `t(X.key)` লিখে দেখান; form-এর ভুল বার্তায় `zm(X.key)`।
+- App-এর সব লেখা `frontend/src/i18n/`-এ, প্রতিটা `['বাংলা', 'English']` জোড়া: `common.ts` (সাধারণ শব্দ ও menu), `sales.ts` (অর্ডারের অবস্থা, টাকা), `orders.ts`, `shop.ts`, `finance.ts`, `stock.ts`, `purchasing.ts`, `admin.ts`। Page-এ `t(X.key)` লিখে দেখান; form-এর ভুল বার্তায় `zm(X.key)`।
 - নতুন লেখা যোগ করতে ঠিক file-এ এক লাইন দিন। দুই ভাষাই না দিলে TypeScript আটকাবে।
 - Server-এর বার্তা (ভুল, অনুমতির নাম, তালিকার ধরন) প্রতিটা request-এর `X-Lang` header দেখে ভাষা বাছে: `tr('বাংলা', 'English')`, `backend/src/common/i18n.ts`।
 - আপনার নিজের লেখা তথ্য (পণ্যের নাম, category, গুদামের নাম, role-এর বর্ণনা) যেমন লিখেছেন তেমনই দেখায়, অনুবাদ হয় না।
 
 ## পরের ধাপ
 
-Phase 3: order (online/দোকান/wholesale), COD, খরচ, হিসাব ও রিপোর্ট → Phase 4: courier API ও SMS → Phase 5: repack, batch ও মেয়াদ।
+Phase 4: courier API (Steadfast, Pathao, RedX — এক click-এ parcel, status ও payout নিজে থেকে) ও SMS → Phase 5: repack, batch ও মেয়াদ।

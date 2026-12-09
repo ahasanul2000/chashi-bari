@@ -107,7 +107,7 @@ export class CustomersController {
                 a.name || COALESCE(' · ' || so.code, '') || COALESCE(' · ' || p.note, ''), p."createdAt", p."orderId"
          FROM customer_payment p JOIN account a ON a.id = p."accountId" LEFT JOIN sales_order so ON so.id = p."orderId"
          WHERE p."customerId" = $1 AND p."voidedAt" IS NULL AND (so.id IS NULL OR so.channel <> 'online')
-       ) x ORDER BY date, "createdAt", id`, [id]);
+       ) x ORDER BY date, "createdAt", (kind = 'sale') DESC, id`, [id]);
     let bal = 0;
     const out = rows.map((r) => { bal = Math.round((bal + r.debit - r.credit) * 100) / 100; return { ...r, balance: bal }; });
     // খোলা invoice: প্রথমে invoice-এর নিজের payment, বাকিটা পুরনো invoice থেকে শোধ

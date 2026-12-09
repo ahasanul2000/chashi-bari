@@ -24,6 +24,19 @@ const SettingsPage = lazy(() => import('./pages/settings/Settings'));
 const Staff = lazy(() => import('./pages/admin/Staff'));
 const Roles = lazy(() => import('./pages/admin/Roles'));
 const Audit = lazy(() => import('./pages/admin/Audit'));
+// Phase 3
+const Orders = lazy(() => import('./pages/orders/Orders'));
+const OrderForm = lazy(() => import('./pages/orders/OrderForm'));
+const PrintOrder = lazy(() => import('./pages/orders/PrintOrder'));
+const Pos = lazy(() => import('./pages/shop/Pos'));
+const Sales = lazy(() => import('./pages/shop/Sales'));
+const CustomerDetail = lazy(() => import('./pages/shop/CustomerDetail'));
+const CustomerPayments = lazy(() => import('./pages/shop/CustomerPayments'));
+const Cod = lazy(() => import('./pages/money/Cod'));
+const Expenses = lazy(() => import('./pages/money/Expenses'));
+const Accounts = lazy(() => import('./pages/money/Accounts'));
+const AccountLedger = lazy(() => import('./pages/money/AccountLedger'));
+const Reports = lazy(() => import('./pages/money/Reports'));
 
 const Loading = () => <div className="flex h-60 items-center justify-center"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
 
@@ -51,6 +64,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Navigate to={(loc.state as any)?.from || '/'} replace />} />
+      {/* ছাপার পাতা: sidebar ছাড়া */}
+      <Route path="print/order/:id" element={<Guard any={['orders.view', 'pos.sell', 'wholesale.sell']}><PrintOrder /></Guard>} />
       <Route element={<AppLayout />}>
         <Route index element={<Home />} />
         <Route path="products" element={<Guard any={['products.view']}><Products /></Guard>} />
@@ -66,7 +81,19 @@ export default function App() {
         <Route path="suppliers/:id" element={<Guard any={['suppliers.view']}><SupplierDetail /></Guard>} />
         <Route path="supplier-payments" element={<Guard any={['suppliers.balance']}><SupplierPayments /></Guard>} />
         <Route path="customers" element={<Guard any={['customers.view']}><Customers /></Guard>} />
-        <Route path="settings" element={<Guard any={['settings.lists', 'settings.business', 'warehouses.manage', 'couriers.manage']}><SettingsPage /></Guard>} />
+        <Route path="customers/:id" element={<Guard any={['customers.view']}><CustomerDetail /></Guard>} />
+        <Route path="customer-payments" element={<Guard any={['customers.balance']}><CustomerPayments /></Guard>} />
+        <Route path="orders" element={<Guard any={['orders.view']}><Orders /></Guard>} />
+        <Route path="orders/new" element={<Guard any={['orders.create']}><OrderForm /></Guard>} />
+        <Route path="orders/:id/edit" element={<Guard any={['orders.edit']}><OrderForm /></Guard>} />
+        <Route path="pos" element={<Guard any={['pos.sell', 'wholesale.sell']}><Pos /></Guard>} />
+        <Route path="sales" element={<Guard any={['orders.view', 'pos.sell', 'wholesale.sell']}><Sales /></Guard>} />
+        <Route path="cod" element={<Guard any={['cod.view']}><Cod /></Guard>} />
+        <Route path="expenses" element={<Guard any={['expenses.view']}><Expenses /></Guard>} />
+        <Route path="accounts" element={<Guard any={['accounts.view']}><Accounts /></Guard>} />
+        <Route path="accounts/:id" element={<Guard any={['accounts.view']}><AccountLedger /></Guard>} />
+        <Route path="reports" element={<Guard any={['reports.sales', 'reports.profit']}><Reports /></Guard>} />
+        <Route path="settings" element={<Guard any={['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage']}><SettingsPage /></Guard>} />
         <Route path="staff" element={<Guard any={['users.manage']}><Staff /></Guard>} />
         <Route path="roles" element={<Guard any={['roles.manage']}><Roles /></Guard>} />
         <Route path="audit" element={<Guard any={['audit.view']}><Audit /></Guard>} />

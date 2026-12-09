@@ -7,9 +7,11 @@ export const ST = {
   tabBusiness: ['ব্যবসা ও Invoice', 'Business & invoice'],
   tabBusinessDesc: ['নাম, ঠিকানা, logo, invoice-এর ধরন', 'Name, address, logo, invoice style'],
   tabLists: ['তালিকা', 'Lists'],
-  tabListsDesc: ['Category, unit, payment-এর মাধ্যম…', 'Categories, units, payment methods…'],
+  tabListsDesc: ['Category, unit, খরচের ধরন…', 'Categories, units, expense types…'],
   tabWarehouses: ['গুদাম', 'Warehouses'],
   tabWarehousesDesc: ['গুদাম ও দোকানের তালিকা', 'Warehouses and shops'],
+  tabZones: ['Delivery এলাকা', 'Delivery zones'],
+  tabZonesDesc: ['এলাকা অনুযায়ী delivery charge', 'Delivery charge by area'],
   tabCouriers: ['Courier account', 'Courier accounts'],
   tabCouriersDesc: ['Steadfast, Pathao, RedX…', 'Steadfast, Pathao, RedX…'],
   // ব্যবসা

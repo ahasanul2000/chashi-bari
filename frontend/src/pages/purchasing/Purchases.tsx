@@ -141,7 +141,7 @@ export function PurchaseSheet({ id, onClose }: { id: number | null; onClose: () 
                 <div className="divide-y rounded-lg border">
                   {p.payments.map((x) => (
                     <div key={x.id} className={cn('flex items-center gap-3 px-3 py-2 text-sm', x.voidedAt && 'opacity-50')}>
-                      <Code>{x.code}</Code><span>{date(x.date)}</span><Muted>{x.method ?? ''}</Muted>
+                      <Code>{x.code}</Code><span>{date(x.date)}</span><Muted>{x.account ?? ''}</Muted>
                       {x.voidedAt && <Badge tone="red">{t(C.cancelled)}</Badge>}
                       <span className={cn('num ml-auto font-medium', x.voidedAt && 'line-through')}>{money(x.amount)}</span>
                     </div>
