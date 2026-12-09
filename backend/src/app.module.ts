@@ -18,6 +18,13 @@ import { TransfersController } from './modules/inventory/transfers.controller';
 import { PurchasesController } from './modules/purchasing/purchases.controller';
 import { SupplierPaymentsController, SuppliersController } from './modules/purchasing/suppliers.controller';
 import { SettingsController } from './modules/settings/settings.controller';
+import { AccountsController, AccountTransfersController, ExpensesController } from './modules/finance/accounts.controller';
+import { CodController } from './modules/finance/cod.controller';
+import { ReportsController } from './modules/reports.controller';
+import { CustomerPaymentsController } from './modules/sales/customer-payments.controller';
+import { OrdersController } from './modules/sales/orders.controller';
+import { OrdersService } from './modules/sales/orders.service';
+import { ZonesController } from './modules/sales/zones.controller';
 
 @Module({
   imports: [
@@ -38,7 +45,8 @@ import { SettingsController } from './modules/settings/settings.controller';
     AuthController, AdminController, DashboardController, SettingsController,
     ProductsController, StockController, TransfersController,
     SuppliersController, SupplierPaymentsController, PurchasesController, CustomersController,
+    OrdersController, CustomerPaymentsController, ZonesController, AccountsController, AccountTransfersController, ExpensesController, CodController, ReportsController,
   ],
-  providers: [StockService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
+  providers: [StockService, OrdersService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
 })
 export class AppModule {}

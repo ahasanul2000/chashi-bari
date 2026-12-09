@@ -158,7 +158,7 @@ export class ProductVariant {
 
 // ───────────────────────── Inventory ─────────────────────────
 
-export const MOVEMENT_TYPES = ['opening', 'purchase', 'purchase_cancel', 'wastage', 'adjust', 'transfer_out', 'transfer_in'] as const;
+export const MOVEMENT_TYPES = ['opening', 'purchase', 'purchase_cancel', 'wastage', 'adjust', 'transfer_out', 'transfer_in', 'sale', 'sale_return'] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
 /** Stock-এর আসল হিসাব: প্রতিটা আসা-যাওয়া এক সারি। quantity চিহ্নসহ (+ আসা, − যাওয়া) */
@@ -221,6 +221,22 @@ export class StockTransferItem {
   @Column(cost) unitCost: number;
 }
 
+/** টাকা কোথায় থাকে: Cash, bKash, Nagad, Bank। Balance = entry-গুলোর যোগফল */
+@Entity()
+export class Account {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() name: string;
+  /** cash | mobile | bank | other */
+  @Column({ type: 'varchar', default: 'cash' }) type: string;
+  /** bKash/ব্যাংক নম্বর */
+  @Column({ type: 'varchar', nullable: true }) number: string | null;
+  @Column({ default: true }) active: boolean;
+  @Column({ default: false }) isDefault: boolean;
+  @Column({ type: 'int', default: 0 }) sortOrder: number;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
 // ───────────────────────── Purchasing ─────────────────────────
 
 @Entity()
@@ -265,7 +281,10 @@ export class SupplierPayment {
   @ManyToOne(() => Supplier, { nullable: false, eager: true }) supplier: Supplier;
   @ManyToOne(() => Purchase, { nullable: true, onDelete: 'SET NULL' }) purchase: Purchase | null;
   @Column(money) amount: number;
+  /** Phase 2-এর পুরনো ঘর; এখন account ব্যবহার হয় */
   @ManyToOne(() => Lookup, { nullable: true, eager: true, onDelete: 'SET NULL' }) method: Lookup | null;
+  /** কোন account থেকে টাকা গেল */
+  @ManyToOne(() => Account, { nullable: false, eager: true, onDelete: 'RESTRICT' }) account: Account;
   @Column({ type: 'text', nullable: true }) note: string | null;
   /** মোছা হয় না; বাতিল করলে voidedAt বসে */
   @Column({ type: 'timestamptz', nullable: true }) voidedAt: Date | null;
@@ -288,11 +307,226 @@ export class Customer {
   @ManyToOne(() => Lookup, { nullable: true, eager: true, onDelete: 'SET NULL' }) source: Lookup | null;
   @ManyToOne(() => Lookup, { nullable: true, eager: true, onDelete: 'SET NULL' }) customerType: Lookup | null;
   @Column({ default: false }) blacklisted: boolean;
+  /** বাকিতে বিক্রির সীমা। null = সীমা নেই */
+  @Column({ ...money, nullable: true, default: null }) creditLimit: number | null;
   @Column({ type: 'text', nullable: true }) notes: string | null;
   @CreateDateColumn() createdAt: Date;
+}
+
+// ───────────────────────── টাকা (Account) ─────────────────────────
+
+export const ENTRY_KINDS = ['opening', 'supplier_payment', 'expense', 'customer_payment', 'customer_refund', 'courier_payout', 'transfer', 'adjust'] as const;
+
+/** টাকার আসল হিসাব: প্রতিটা আসা-যাওয়া এক সারি। amount চিহ্নসহ (+ ঢুকল, − বেরোল)। কখনো মোছা হয় না, বাতিলে উল্টো সারি */
+@Entity()
+@Index(['account', 'date'])
+export class AccountEntry {
+  @PrimaryGeneratedColumn() id: number;
+  @Index() @Column({ type: 'date' }) date: string;
+  @ManyToOne(() => Account, { nullable: false, onDelete: 'RESTRICT' }) account: Account;
+  @Column({ type: 'varchar' }) kind: string;
+  @Column({ ...money, default: undefined }) amount: number;
+  @Column({ type: 'varchar', nullable: true }) refType: string | null;
+  @Column({ type: 'int', nullable: true }) refId: number | null;
+  @Column({ type: 'varchar', nullable: true }) refCode: string | null;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+/** এক account থেকে আরেকটায় (bKash → Cash)। আয়-খরচ নয় */
+@Entity()
+@Check(`"fromAccountId" <> "toAccountId"`)
+export class AccountTransfer {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() code: string;
+  @Index() @Column({ type: 'date' }) date: string;
+  @ManyToOne(() => Account, { nullable: false, eager: true }) fromAccount: Account;
+  @ManyToOne(() => Account, { nullable: false, eager: true }) toAccount: Account;
+  @Column(money) amount: number;
+  /** cash out charge ইত্যাদি — খরচ হিসেবে ধরা হয় */
+  @Column(money) fee: number;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) voidedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) voidReason: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+@Entity()
+export class Expense {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() code: string;
+  @Index() @Column({ type: 'date' }) date: string;
+  @ManyToOne(() => Lookup, { nullable: false, eager: true, onDelete: 'RESTRICT' }) type: Lookup;
+  @ManyToOne(() => Account, { nullable: false, eager: true, onDelete: 'RESTRICT' }) account: Account;
+  @Column(money) amount: number;
+  /** কাকে দেওয়া হলো */
+  @Column({ type: 'varchar', nullable: true }) payee: string | null;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) voidedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) voidReason: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+// ───────────────────────── বিক্রি ─────────────────────────
+
+/** Delivery এলাকা ও charge: ঢাকার ভেতরে, আশেপাশে, বাইরে। ওজন বেশি হলে প্রতি কেজিতে বাড়তি */
+@Entity()
+export class DeliveryZone {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() name: string;
+  @Column(money) charge: number;
+  /** এই ওজন পর্যন্ত মূল charge */
+  @Column({ type: 'int', default: 1000 }) baseWeightGrams: number;
+  /** তার পরে প্রতি কেজিতে (বা তার অংশে) */
+  @Column(money) extraPerKg: number;
+  @Column({ type: 'int', default: 0 }) sortOrder: number;
+  @Column({ default: true }) active: boolean;
+  @Column({ default: false }) isDefault: boolean;
+}
+
+export const ORDER_CHANNELS = ['online', 'pos', 'wholesale'] as const;
+export type OrderChannel = (typeof ORDER_CHANNELS)[number];
+/** online: pending → confirmed → packed → shipped → delivered | partial | returned; যেকোনো সময় shipped-এর আগে cancelled
+ *  pos/wholesale: completed → (ফেরত হলে) cancelled */
+export const ORDER_STATUSES = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'partial', 'returned', 'cancelled', 'completed'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+@Entity()
+export class SalesOrder {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() code: string;
+  @Index() @Column({ type: 'varchar' }) channel: OrderChannel;
+  @Index() @Column({ type: 'varchar' }) status: OrderStatus;
+  /** অর্ডার নেওয়ার দিন */
+  @Index() @Column({ type: 'date' }) date: string;
+  /** বিক্রি কোন দিনে গোনা হবে: online-এ delivered/returned-এর দিন, দোকানে বিক্রির দিন। শেষ না হলে null */
+  @Index() @Column({ type: 'date', nullable: true }) saleDate: string | null;
+
+  @ManyToOne(() => Customer, { nullable: true, eager: true, onDelete: 'RESTRICT' }) customer: Customer | null;
+  /** অর্ডারের সময়ের নাম-ঠিকানা (পরে customer বদলালেও invoice ঠিক থাকে) */
+  @Column({ type: 'varchar', nullable: true }) customerName: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) customerPhone: string | null;
+  @Column({ type: 'text', nullable: true }) address: string | null;
+  @Column({ type: 'varchar', nullable: true }) district: string | null;
+  @ManyToOne(() => Lookup, { nullable: true, eager: true, onDelete: 'SET NULL' }) source: Lookup | null;
+  @ManyToOne(() => Warehouse, { nullable: false, eager: true }) warehouse: Warehouse;
+  @ManyToOne(() => DeliveryZone, { nullable: true, eager: true, onDelete: 'SET NULL' }) zone: DeliveryZone | null;
+
+  @OneToMany(() => SalesOrderItem, (i) => i.order, { cascade: true }) items: SalesOrderItem[];
+  @Column(money) subtotal: number;
+  @Column(money) deliveryCharge: number;
+  @Column(money) discount: number;
+  /** subtotal + delivery − discount */
+  @Column(money) total: number;
+  /** শেষ হিসাবে আসলে যত টাকার বিক্রি (partial হলে কম, COD কম এলে কম) */
+  @Column({ ...money, nullable: true, default: null }) finalTotal: number | null;
+
+  // ── Courier (online) ──
+  @ManyToOne(() => CourierAccount, { nullable: true, eager: true, onDelete: 'RESTRICT' }) courier: CourierAccount | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) trackingCode: string | null;
+  /** ship করার সময় courier-কে কত আদায় করতে বলা হলো */
+  @Column({ ...money, nullable: true, default: null }) codAmount: number | null;
+  /** courier আসলে কত আদায় করল */
+  @Column({ ...money, nullable: true, default: null }) codCollected: number | null;
+  @Column(money) courierCharge: number;
+  @Column(money) codCharge: number;
+  @Column(money) returnCharge: number;
+  @Column(money) packagingCost: number;
+  /** ফেরত মাল গুদামে পৌঁছে গুনে নেওয়া হয়েছে */
+  @Column({ type: 'timestamptz', nullable: true }) returnReceivedAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true }) confirmedAt: Date | null;
+  @Column({ type: 'timestamptz', nullable: true }) shippedAt: Date | null;
+  @Column({ type: 'timestamptz', nullable: true }) closedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @Column({ type: 'text', nullable: true }) cancelReason: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+  @UpdateDateColumn() updatedAt: Date;
+}
+
+@Entity()
+export class SalesOrderItem {
+  @PrimaryGeneratedColumn() id: number;
+  @ManyToOne(() => SalesOrder, (o) => o.items, { nullable: false, onDelete: 'CASCADE' }) order: SalesOrder;
+  @ManyToOne(() => ProductVariant, { nullable: false, eager: true, onDelete: 'RESTRICT' }) variant: ProductVariant;
+  @Column(qty) quantity: number;
+  @Column(money) unitPrice: number;
+  @Column(money) lineTotal: number;
+  /** মাল বের হওয়ার সময়ের গড় ক্রয় মূল্য (snapshot) */
+  @Column({ ...cost, nullable: true, default: null }) unitCost: number | null;
+  /** customer নেয়নি / ফেরত এসেছে */
+  @Column(qty) returnedQty: number;
+  /** ফেরত মালের মধ্যে নষ্ট (stock-এ ফেরেনি) */
+  @Column(qty) damagedQty: number;
+}
+
+/** অর্ডারের প্রতিটা বদল: কে, কখন, আগে কী ছিল */
+@Entity()
+export class OrderEvent {
+  @PrimaryGeneratedColumn() id: number;
+  @Index() @ManyToOne(() => SalesOrder, { nullable: false, onDelete: 'CASCADE' }) order: SalesOrder;
+  @Column({ type: 'varchar', nullable: true }) fromStatus: string | null;
+  @Column({ type: 'varchar' }) toStatus: string;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) user: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+/** Customer থেকে পাওয়া (বা ফেরত দেওয়া) টাকা: advance, দোকানে payment, বাকি আদায়, refund */
+@Entity()
+export class CustomerPayment {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() code: string;
+  @Index() @Column({ type: 'date' }) date: string;
+  @ManyToOne(() => Customer, { nullable: true, eager: true, onDelete: 'RESTRICT' }) customer: Customer | null;
+  @ManyToOne(() => SalesOrder, { nullable: true, onDelete: 'RESTRICT' }) order: SalesOrder | null;
+  @ManyToOne(() => Account, { nullable: false, eager: true, onDelete: 'RESTRICT' }) account: Account;
+  /** receive | refund */
+  @Column({ type: 'varchar', default: 'receive' }) kind: string;
+  /** সবসময় ধনাত্মক; kind দিয়ে দিক বোঝা যায় */
+  @Column(money) amount: number;
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) voidedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) voidReason: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+/** Courier একসাথে কয়েকটা অর্ডারের টাকা পাঠায় */
+@Entity()
+export class CourierPayout {
+  @PrimaryGeneratedColumn() id: number;
+  @Index({ unique: true }) @Column() code: string;
+  @Index() @Column({ type: 'date' }) date: string;
+  @ManyToOne(() => CourierAccount, { nullable: false, eager: true, onDelete: 'RESTRICT' }) courier: CourierAccount;
+  /** কোন account-এ টাকা ঢুকল */
+  @ManyToOne(() => Account, { nullable: false, eager: true, onDelete: 'RESTRICT' }) account: Account;
+  @Column(money) amount: number;
+  /** courier-এর invoice/payment নম্বর */
+  @Column({ type: 'varchar', nullable: true }) reference: string | null;
+  @OneToMany(() => CourierPayoutItem, (i) => i.payout, { cascade: true }) items: CourierPayoutItem[];
+  @Column({ type: 'text', nullable: true }) note: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) voidedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) voidReason: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+@Entity()
+export class CourierPayoutItem {
+  @PrimaryGeneratedColumn() id: number;
+  @ManyToOne(() => CourierPayout, (p) => p.items, { nullable: false, onDelete: 'CASCADE' }) payout: CourierPayout;
+  @Index() @ManyToOne(() => SalesOrder, { nullable: false, eager: true, onDelete: 'RESTRICT' }) order: SalesOrder;
+  /** এই অর্ডারের জন্য courier যা দিল (return হলে মাইনাস) */
+  @Column({ ...money, default: undefined }) amount: number;
 }
 
 export const ALL_ENTITIES = [
   Role, User, AuditLog, Sequence, Lookup, Setting, CourierAccount, Warehouse, Supplier, Product, ProductVariant,
   StockMovement, StockLevel, StockTransfer, StockTransferItem, Purchase, PurchaseItem, SupplierPayment, Customer,
+  Account, AccountEntry, AccountTransfer, Expense, DeliveryZone, SalesOrder, SalesOrderItem, OrderEvent, CustomerPayment, CourierPayout, CourierPayoutItem,
 ];

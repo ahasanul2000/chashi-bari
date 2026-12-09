@@ -3,7 +3,6 @@ import type { Msg } from '../../common/i18n';
 export const LOOKUP_TYPES: { type: string; label: Msg; defaults: string[] }[] = [
   { type: 'category', label: ['পণ্যের Category', 'Product category'], defaults: ['ঘি', 'তেল', 'মধু', 'চাল', 'আটা', 'ডাল', 'মশলা', 'খেজুর', 'বাদাম', 'অন্যান্য'] },
   { type: 'unit', label: ['Unit', 'Unit'], defaults: ['pcs', 'kg', 'gram', 'litre', 'ml', 'packet', 'jar', 'box'] },
-  { type: 'payment_method', label: ['Payment method', 'Payment method'], defaults: ['Cash', 'bKash', 'Nagad', 'Rocket', 'Bank'] },
   { type: 'expense_type', label: ['খরচের ধরন', 'Expense type'], defaults: ['অফিস ভাড়া', 'বেতন', 'Facebook Ads', 'Packaging', 'বিদ্যুৎ ও ইন্টারনেট', 'যাতায়াত', 'অন্যান্য'] },
   { type: 'order_source', label: ['অর্ডার কোথা থেকে', 'Order source'], defaults: ['Facebook', 'WhatsApp', 'ফোন', 'Website', 'দোকানে', 'Reference'] },
   { type: 'customer_type', label: ['Customer-এর ধরন', 'Customer type'], defaults: ['সাধারণ', 'দোকানদার (Wholesale)', 'Corporate'] },
@@ -25,4 +24,5 @@ export const COURIER_PROVIDERS: { key: string; label: Msg; fields: { key: string
 export const DEFAULT_SETTINGS: Record<string, any> = {
   business: { name: 'Chashi Bari', phone: '', email: '', address: '', website: '', logo: null },
   invoice: { paperSize: 'A5', footerNote: 'ধন্যবাদ! আবার আসবেন।', showSku: true, showCustomerPhone: true, showLogo: true },
+  orders: { codAlertDays: 7, riskReturns: 2, defaultPackagingCost: 0, requireAdvanceForRisky: false },
 };

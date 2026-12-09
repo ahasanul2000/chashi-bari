@@ -9,6 +9,23 @@ export interface PermissionGroup { key: string; label: Msg; items: PermissionDef
 export const PERMISSION_GROUPS: PermissionGroup[] = [
   { key: 'dashboard', label: ['Dashboard', 'Dashboard'], items: [{ key: 'dashboard.view', label: ['Dashboard দেখা', 'View dashboard'] }] },
   {
+    key: 'orders', label: ['অনলাইন অর্ডার', 'Online orders'], items: [
+      { key: 'orders.view', label: ['দেখা', 'View'] },
+      { key: 'orders.create', label: ['অর্ডার নেওয়া', 'Take orders'] },
+      { key: 'orders.edit', label: ['Ship-এর আগে বদলানো', 'Edit before shipping'] },
+      { key: 'orders.process', label: ['Confirm, pack, ship, delivered/return', 'Confirm, pack, ship, deliver/return'] },
+      { key: 'orders.cancel', label: ['বাতিল ও বিক্রি ফেরত', 'Cancel orders and sales'] },
+    ],
+  },
+  {
+    key: 'sales', label: ['দোকান ও Wholesale বিক্রি', 'Shop and wholesale sales'], items: [
+      { key: 'pos.sell', label: ['দোকানে বিক্রি (POS)', 'Shop sale (POS)'] },
+      { key: 'wholesale.sell', label: ['Wholesale ও বাকিতে বিক্রি', 'Wholesale and credit sales'] },
+      { key: 'sales.discount', label: ['দাম কমানো ও discount', 'Change prices and give discounts'] },
+      { key: 'sales.credit_override', label: ['বাকির সীমা পার হলেও বিক্রি', 'Sell beyond the credit limit'], sensitive: true },
+    ],
+  },
+  {
     key: 'products', label: ['পণ্য', 'Products'], items: [
       { key: 'products.view', label: ['দেখা', 'View'] },
       { key: 'products.create', label: ['যোগ', 'Add'] },
@@ -56,12 +73,40 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'customers.edit', label: ['এডিট', 'Edit'] },
       { key: 'customers.delete', label: ['মোছা', 'Delete'] },
       { key: 'customers.contact', label: ['ফোন ও ঠিকানা দেখা', 'See phone and address'], sensitive: true },
+      { key: 'customers.balance', label: ['বাকি ও লেনদেন দেখা', 'See dues and transactions'], sensitive: true },
+      { key: 'customers.pay', label: ['টাকা নেওয়া ও ফেরত', 'Receive and refund payments'] },
+    ],
+  },
+  {
+    key: 'cod', label: ['COD ও Courier হিসাব', 'COD and courier settlement'], items: [
+      { key: 'cod.view', label: ['Courier-এর কাছে পাওনা দেখা', 'See money held by couriers'], sensitive: true },
+      { key: 'cod.payout', label: ['Courier payout লেখা ও বাতিল', 'Record and void courier payouts'] },
+    ],
+  },
+  {
+    key: 'expenses', label: ['খরচ', 'Expenses'], items: [
+      { key: 'expenses.view', label: ['দেখা', 'View'] },
+      { key: 'expenses.create', label: ['লেখা', 'Record'] },
+      { key: 'expenses.void', label: ['বাতিল', 'Void'] },
+    ],
+  },
+  {
+    key: 'accounts', label: ['টাকার Account', 'Money accounts'], items: [
+      { key: 'accounts.view', label: ['Balance ও লেনদেন দেখা', 'See balances and transactions'], sensitive: true },
+      { key: 'accounts.manage', label: ['Account যোগ, transfer ও সমন্বয়', 'Add accounts, transfer and adjust'], sensitive: true },
+    ],
+  },
+  {
+    key: 'reports', label: ['Report', 'Reports'], items: [
+      { key: 'reports.sales', label: ['বিক্রি ও courier report', 'Sales and courier reports'] },
+      { key: 'reports.profit', label: ['লাভ-ক্ষতি', 'Profit and loss'], sensitive: true },
     ],
   },
   {
     key: 'settings', label: ['Settings', 'Settings'], items: [
       { key: 'settings.lists', label: ['তালিকা (category, unit, payment method…)', 'Lists (category, unit, payment method…)'] },
-      { key: 'settings.business', label: ['ব্যবসার তথ্য ও invoice', 'Business info and invoice'] },
+      { key: 'settings.business', label: ['ব্যবসার তথ্য, invoice ও অর্ডারের নিয়ম', 'Business info, invoice and order rules'] },
+      { key: 'settings.delivery', label: ['Delivery এলাকা ও charge', 'Delivery zones and charges'] },
       { key: 'warehouses.manage', label: ['গুদাম', 'Warehouses'] },
       { key: 'couriers.manage', label: ['Courier account', 'Courier account'], sensitive: true },
     ],
@@ -86,11 +131,13 @@ export const DEFAULT_ROLES: { name: string; description: string; permissions: st
     name: 'Manager', description: 'Staff ও role ছাড়া সব',
     permissions: ALL_PERMISSIONS.filter((p) => !['users.manage', 'roles.manage', 'couriers.manage'].includes(p)),
   },
-  { name: 'Order Entry', description: 'অর্ডার নেওয়া ও customer', permissions: ['products.view', 'stock.view', ...all('customers').filter((p) => p !== 'customers.delete')] },
-  { name: 'Packing', description: 'Stock দেখা ও গুদামের কাজ', permissions: ['products.view', 'stock.view', 'transfers.view', 'transfers.receive'] },
+  { name: 'Order Entry', description: 'অর্ডার নেওয়া ও customer', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.create', 'orders.edit', 'customers.view', 'customers.create', 'customers.edit', 'customers.contact'] },
+  { name: 'Packing', description: 'অর্ডার pack ও ship, গুদামের কাজ', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.process', 'transfers.view', 'transfers.receive'] },
+  { name: 'Shop', description: 'দোকানে বিক্রি', permissions: ['products.view', 'stock.view', 'pos.sell', 'customers.view', 'customers.create', 'customers.contact', 'customers.pay'] },
   {
     name: 'Accounts', description: 'হিসাব, supplier payment, report',
-    permissions: ['dashboard.view', 'products.view', 'products.cost', 'stock.view', 'purchases.view', ...all('suppliers').filter((p) => p !== 'suppliers.delete'), 'customers.view'],
+    permissions: ['dashboard.view', 'products.view', 'products.cost', 'stock.view', 'purchases.view', ...all('suppliers').filter((p) => p !== 'suppliers.delete'),
+      'customers.view', 'customers.balance', 'customers.pay', 'orders.view', ...all('cod'), ...all('expenses'), ...all('accounts'), ...all('reports')],
   },
 ];
 

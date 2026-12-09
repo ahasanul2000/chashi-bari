@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import { DataSource } from 'typeorm';
 import { AuthUser } from '../src/auth/decorators';
 import { dbOptions } from '../src/data-source';
-import { Lookup, Product, ProductVariant, Supplier, User, Warehouse } from '../src/entities';
+import { Account, Product, ProductVariant, Supplier, User, Warehouse } from '../src/entities';
 import { StockController } from '../src/modules/inventory/stock.controller';
 import { StockService } from '../src/modules/inventory/stock.service';
 import { TransfersController } from '../src/modules/inventory/transfers.controller';
@@ -19,7 +19,7 @@ const owner = (id: number): AuthUser => ({ id, name: 'Test', username: 't', role
 const staff = (id: number, perms: string[], wh: number[] | null = null): AuthUser => ({ id, name: 'Staff', username: 's', roles: ['X'], isOwner: false, permissions: perms, warehouseIds: wh });
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
 
-let u: AuthUser, w1: Warehouse, w2: Warehouse, sup: Supplier, ghee: ProductVariant, oil: ProductVariant, cash: Lookup;
+let u: AuthUser, w1: Warehouse, w2: Warehouse, sup: Supplier, ghee: ProductVariant, oil: ProductVariant, cash: Account;
 let purchases: PurchasesController, transfers: TransfersController, stockCtl: StockController, suppliers: SuppliersController, payments: SupplierPaymentsController;
 
 const level = async (variantId: number, warehouseId: number) => {
@@ -37,7 +37,7 @@ before(async () => {
   w1 = await ds.getRepository(Warehouse).save({ code: 'W01', name: 'ঢাকা', isDefault: true });
   w2 = await ds.getRepository(Warehouse).save({ code: 'W02', name: 'বগুড়া' });
   sup = await ds.getRepository(Supplier).save({ code: 'S001', name: 'রহিম ঘি' });
-  cash = await ds.getRepository(Lookup).save({ type: 'payment_method', label: 'Cash' });
+  cash = await ds.getRepository(Account).findOneByOrFail({ isDefault: true });
   const p = await ds.getRepository(Product).save({ code: 'P001', name: 'ঘি' });
   ghee = await ds.getRepository(ProductVariant).save({ product: p, sku: 'P001-1', name: '৫০০ গ্রাম', sellPrice: 750 });
   const p2 = await ds.getRepository(Product).save({ code: 'P002', name: 'সরিষার তেল' });
@@ -69,7 +69,7 @@ describe('stock ও গড় ক্রয় মূল্য', () => {
   });
 
   test('নতুন দামে কেনা হলে weighted average', async () => {
-    const r = await purchases.create({ supplierId: sup.id, warehouseId: w1.id, date: today, items: [{ variantId: ghee.id, quantity: 10, unitPrice: 700 }], payment: { amount: 3000, methodId: cash.id } }, u);
+    const r = await purchases.create({ supplierId: sup.id, warehouseId: w1.id, date: today, items: [{ variantId: ghee.id, quantity: 10, unitPrice: 700 }], payment: { amount: 3000, accountId: cash.id } }, u);
     assert.match(r.code, /^PU-\d{4}-0001$/);
     assert.equal(await level(ghee.id, w1.id), 20);
     assert.equal(await avg(ghee.id), 650); // (10×600 + 10×700) / 20
@@ -145,9 +145,9 @@ describe('purchase বাতিল ও supplier বাকি', () => {
   });
 
   test('payment বাতিল করলে বাকি ফিরে আসে; ledger-এর শেষ বাকি মেলে', async () => {
-    const pay = await payments.create({ supplierId: sup.id, date: today, amount: 400, methodId: cash.id }, u);
+    const pay = await payments.create({ supplierId: sup.id, date: today, amount: 400, accountId: cash.id }, u);
     assert.equal(((await suppliers.get(sup.id, u)) as any).due, 4000);
-    await payments.void(pay.id, { reason: 'ভুল অঙ্ক' });
+    await payments.void(pay.id, { reason: 'ভুল অঙ্ক' }, u);
     assert.equal(((await suppliers.get(sup.id, u)) as any).due, 4400);
     const l = await suppliers.ledger(sup.id);
     assert.equal(l.due, 4400);

@@ -7,6 +7,7 @@ import { nextSimpleCode } from '../../common/sequence';
 import { parse, round2, zs } from '../../common/validation';
 import { Purchase, Supplier, SupplierPayment } from '../../entities';
 import { createPayment } from './purchases.controller';
+import { reverseEntries, todayDhaka } from '../../common/money';
 import { tr, ze } from '../../common/i18n';
 
 const supplierSchema = z.object({
@@ -76,8 +77,8 @@ export class SuppliersController {
       `SELECT * FROM (
          SELECT 'purchase' AS kind, id, code, date, total::float AS debit, 0::float AS credit, status, NULL AS note, "createdAt" FROM purchase WHERE "supplierId" = $1 AND status = 'received'
          UNION ALL
-         SELECT 'payment', p.id, p.code, p.date, 0, p.amount::float, CASE WHEN p."voidedAt" IS NULL THEN 'ok' ELSE 'void' END, COALESCE(l.label, '') || COALESCE(' · ' || p.note, ''), p."createdAt"
-         FROM supplier_payment p LEFT JOIN lookup l ON l.id = p."methodId" WHERE p."supplierId" = $1 AND p."voidedAt" IS NULL
+         SELECT 'payment', p.id, p.code, p.date, 0, p.amount::float, CASE WHEN p."voidedAt" IS NULL THEN 'ok' ELSE 'void' END, COALESCE(a.name, '') || COALESCE(' · ' || p.note, ''), p."createdAt"
+         FROM supplier_payment p LEFT JOIN account a ON a.id = p."accountId" WHERE p."supplierId" = $1 AND p."voidedAt" IS NULL
        ) x ORDER BY date, "createdAt", id`, [id]);
     let bal = s.openingDue;
     const out = [{ kind: 'opening', code: null, date: null, debit: s.openingDue, credit: 0, balance: bal, note: tr('শুরুর বাকি', 'Opening due') }];
@@ -118,7 +119,7 @@ export class SuppliersController {
 }
 
 const paymentSchema = z.object({
-  supplierId: zs.id(['Supplier', 'Supplier']), purchaseId: zs.optId(), date: zs.pastDate(), amount: zs.qty(['টাকা', 'Amount']), methodId: zs.optId(), note: zs.optText(1000),
+  supplierId: zs.id(['Supplier', 'Supplier']), purchaseId: zs.optId(), date: zs.pastDate(), amount: zs.qty(['টাকা', 'Amount']), accountId: zs.id(['Account', 'Account']), note: zs.optText(1000),
 });
 
 @Controller('supplier-payments')
@@ -128,7 +129,7 @@ export class SupplierPaymentsController {
   @Perm('suppliers.balance') @Get()
   async list(@Query() q: ListQuery) {
     const page = Math.max(1, Number(q.page) || 1), pageSize = Math.min(500, Math.max(1, Number(q.pageSize) || 25));
-    const qb = this.ds.getRepository(SupplierPayment).createQueryBuilder('p').leftJoinAndSelect('p.supplier', 's').leftJoinAndSelect('p.method', 'm')
+    const qb = this.ds.getRepository(SupplierPayment).createQueryBuilder('p').leftJoinAndSelect('p.supplier', 's').leftJoinAndSelect('p.account', 'acc')
       .leftJoinAndSelect('p.purchase', 'pu').leftJoinAndSelect('p.createdBy', 'cb');
     if (q.supplierId) qb.andWhere('s.id = :s', { s: Number(q.supplierId) });
     if (q.from) qb.andWhere('p.date >= :from', { from: q.from });
@@ -140,7 +141,7 @@ export class SupplierPaymentsController {
       total, page, pageSize,
       rows: rows.map((p) => ({
         id: p.id, code: p.code, date: p.date, amount: p.amount, note: p.note, voidedAt: p.voidedAt, voidReason: p.voidReason, createdAt: p.createdAt,
-        method: p.method?.label ?? null, supplier: { id: p.supplier.id, code: p.supplier.code, name: p.supplier.name },
+        account: p.account?.name ?? null, supplier: { id: p.supplier.id, code: p.supplier.code, name: p.supplier.name },
         purchase: p.purchase ? { id: p.purchase.id, code: p.purchase.code } : null, createdBy: p.createdBy?.name ?? null,
       })),
     };
@@ -164,13 +165,16 @@ export class SupplierPaymentsController {
 
   /** মোছা নয় — বাতিল (কারণসহ), যাতে হিসাব মেলানো যায় */
   @Perm('suppliers.pay') @Post(':id/void')
-  async void(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+  async void(@Param('id', ParseIntPipe) id: number, @Body() body: any, @CurrentUser() u: AuthUser) {
     const { reason } = parse(z.object({ reason: zs.text(['বাতিলের কারণ', 'Reason for cancelling'], 500) }), body);
-    const repo = this.ds.getRepository(SupplierPayment);
-    const p = await repo.findOne({ where: { id } });
-    if (!p) throw new NotFoundException();
-    if (p.voidedAt) throw new BadRequestException(tr('আগেই বাতিল', 'Already voided'));
-    await repo.update(id, { voidedAt: new Date(), voidReason: reason });
-    return { ok: true };
+    return this.ds.transaction(async (em) => {
+      await em.query(`SELECT id FROM supplier_payment WHERE id = $1 FOR UPDATE`, [id]);
+      const p = await em.findOne(SupplierPayment, { where: { id } });
+      if (!p) throw new NotFoundException();
+      if (p.voidedAt) throw new BadRequestException(tr('আগেই বাতিল', 'Already voided'));
+      await em.update(SupplierPayment, id, { voidedAt: new Date(), voidReason: reason });
+      await reverseEntries(em, 'supplier_payment', id, todayDhaka(), `${tr('বাতিল', 'Voided')}: ${reason}`, u.id);
+      return { ok: true };
+    });
   }
 }

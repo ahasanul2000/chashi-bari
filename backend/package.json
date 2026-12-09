@@ -12,7 +12,7 @@
     "migration:generate": "npm run typeorm -- migration:generate",
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
-    "test": "node --test -r ts-node/register test/*.test.ts",
+    "test": "node --test --test-concurrency=1 -r ts-node/register test/*.test.ts",
     "smoke": "ts-node scripts/smoke.ts"
   },
   "keywords": [],

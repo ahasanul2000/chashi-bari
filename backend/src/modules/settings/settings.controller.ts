@@ -23,6 +23,12 @@ const settingSchemas: Record<string, z.ZodType> = {
     paperSize: z.enum(['A4', 'A5', 'thermal80']), footerNote: zs.optText(500),
     showSku: z.boolean(), showCustomerPhone: z.boolean(), showLogo: z.boolean(),
   }),
+  orders: z.object({
+    codAlertDays: z.coerce.number().int().min(1).max(90),
+    riskReturns: z.coerce.number().int().min(1).max(20),
+    defaultPackagingCost: zs.money(['Packaging খরচ', 'Packaging cost']),
+    requireAdvanceForRisky: z.boolean(),
+  }),
 };
 
 @Controller()
@@ -67,7 +73,8 @@ export class SettingsController {
   async deleteLookup(@Param('id', ParseIntPipe) id: number) {
     const used = await this.ds.query(
       `SELECT (SELECT COUNT(*) FROM product WHERE "categoryId" = $1 OR "unitId" = $1) + (SELECT COUNT(*) FROM supplier_payment WHERE "methodId" = $1)
-            + (SELECT COUNT(*) FROM customer WHERE "sourceId" = $1 OR "customerTypeId" = $1) AS n`, [id]);
+            + (SELECT COUNT(*) FROM customer WHERE "sourceId" = $1 OR "customerTypeId" = $1)
+            + (SELECT COUNT(*) FROM expense WHERE "typeId" = $1) + (SELECT COUNT(*) FROM sales_order WHERE "sourceId" = $1) AS n`, [id]);
     if (Number(used[0].n) > 0) throw new ConflictException(tr('এটা ব্যবহার হয়েছে, মোছা যাবে না। বন্ধ করে দিন।', 'This is in use and cannot be deleted. Deactivate it instead.'));
     await this.lookups.delete(id);
     return { ok: true };

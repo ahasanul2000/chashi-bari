@@ -29,7 +29,7 @@ async function main() {
 
   const cat = (await ok('GET', '/lookups?type=category'))[0];
   const unit = (await ok('GET', '/lookups?type=unit'))[0];
-  const cash = (await ok('GET', '/lookups?type=payment_method'))[0];
+  const cash = (await ok('GET', '/accounts'))[0];
   const wh = (await ok('GET', '/warehouses'))[0];
   const wh2 = await ok('POST', '/warehouses', { name: 'বগুড়া শাখা' });
   step(`গুদাম: ${wh.name}, ${wh2.name} (${wh2.code})`);
@@ -45,7 +45,7 @@ async function main() {
   const sup = await ok('POST', '/suppliers', { name: 'করিম ডেইরি', phone: '+880 1711-22334' + (Date.now() % 10) });
   assert.match(sup.phone, /^01711/); step(`supplier ফোন: ${sup.phone}`);
 
-  const pu = await ok('POST', '/purchases', { supplierId: sup.id, warehouseId: wh.id, date: today, otherCost: 100, items: [{ variantId: p.variants[1].id, quantity: 10, unitPrice: 600 }], payment: { amount: 2000, methodId: cash.id } });
+  const pu = await ok('POST', '/purchases', { supplierId: sup.id, warehouseId: wh.id, date: today, otherCost: 100, items: [{ variantId: p.variants[1].id, quantity: 10, unitPrice: 600 }], payment: { amount: 2000, accountId: cash.id } });
   step(`কেনা: ${pu.code}`);
   const levels = await ok('GET', `/stock/levels?q=${encodeURIComponent('ঘি')}`);
   const lv = levels.rows.find((r: any) => r.id === p.variants[1].id);

@@ -21,7 +21,8 @@ export interface MoveInput {
 }
 
 /** এই ধরনগুলো গড় ক্রয় মূল্য বদলায়; transfer শুধু জায়গা বদলায়, দাম নয় */
-const COST_IN: MovementType[] = ['opening', 'purchase', 'adjust'];
+/** sale_return: যে দামে বের হয়েছিল সেই দামে ফেরে */
+const COST_IN: MovementType[] = ['opening', 'purchase', 'adjust', 'sale_return'];
 
 /**
  * Stock-এর একমাত্র দরজা। সব আসা-যাওয়া এখান দিয়ে, একটা transaction-এর ভেতরে।
@@ -95,5 +96,29 @@ export class StockService {
     const out: Awaited<ReturnType<StockService['move']>>[] = new Array(lines.length);
     for (const i of order) out[i] = await this.move(em, lines[i], opts);
     return out; // input-এর ক্রমেই ফলাফল
+  }
+
+  /**
+   * অর্ডারের জন্য মাল আটকানো (+) বা ছেড়ে দেওয়া (−)। হাতের stock বদলায় না।
+   * বিক্রিযোগ্য = হাতে আছে − আটকে রাখা; তার বেশি আটকানো যায় না (allowNegative ছাড়া)
+   */
+  async reserve(em: EntityManager, variantId: number, warehouseId: number, qty: number, opts: { allowNegative?: boolean } = {}) {
+    qty = round3(qty);
+    if (!qty) return;
+    const [v] = await em.query(`SELECT v.id, v.sku, v.name, p.name AS "productName" FROM product_variant v JOIN product p ON p.id = v."productId" WHERE v.id = $1 FOR UPDATE OF v`, [variantId]);
+    if (!v) throw new BadRequestException(tr('পণ্য পাওয়া যায়নি', 'Product not found'));
+    await em.query(`INSERT INTO stock_level ("variantId", "warehouseId", "onHand", reserved) VALUES ($1, $2, 0, 0) ON CONFLICT ("variantId", "warehouseId") DO NOTHING`, [variantId, warehouseId]);
+    const [lvl] = await em.query(`SELECT id, "onHand"::float AS "onHand", reserved::float AS reserved FROM stock_level WHERE "variantId" = $1 AND "warehouseId" = $2 FOR UPDATE`, [variantId, warehouseId]);
+    const next = round3(lvl.reserved + qty);
+    if (qty > 0 && !opts.allowNegative && next > lvl.onHand) {
+      const available = round3(Math.max(lvl.onHand - lvl.reserved, 0));
+      throw new BadRequestException(tr(`${v.productName} ${v.name} (${v.sku}): বিক্রিযোগ্য আছে ${available}, লাগবে ${qty}`, `${v.productName} ${v.name} (${v.sku}): ${available} available, ${qty} needed`));
+    }
+    await em.query(`UPDATE stock_level SET reserved = $1 WHERE id = $2`, [Math.max(next, 0), lvl.id]);
+  }
+
+  async reserveMany(em: EntityManager, lines: { variantId: number; warehouseId: number; quantity: number }[], opts: { allowNegative?: boolean } = {}) {
+    const sorted = [...lines].sort((a, b) => a.variantId - b.variantId || a.warehouseId - b.warehouseId);
+    for (const l of sorted) await this.reserve(em, l.variantId, l.warehouseId, l.quantity, opts);
   }
 }
