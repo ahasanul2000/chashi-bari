@@ -34,6 +34,9 @@ export class TransfersController {
       .leftJoinAndSelect('t.createdBy', 'cb').leftJoinAndSelect('t.receivedBy', 'rb');
     if (u.warehouseIds) qb.andWhere('(fw.id IN (:...w) OR tw.id IN (:...w))', { w: u.warehouseIds });
     if (q.status) qb.andWhere('t.status = :s', { s: q.status });
+    if (q.warehouseId) qb.andWhere('(fw.id = :wid OR tw.id = :wid)', { wid: Number(q.warehouseId) });
+    if (q.from) qb.andWhere('t.date >= :from', { from: q.from });
+    if (q.to) qb.andWhere('t.date <= :to', { to: q.to });
     if (q.q) qb.andWhere('t.code ILIKE :q', { q: like(q.q) });
     return paginate(qb, q, { date: 't.date', code: 't.code', status: 't.status' }, 'date:desc').then(async (p) => {
       const cm = await itemCounts(this.ds, 'stock_transfer_item', 'transferId', p.rows.map((t) => t.id));
