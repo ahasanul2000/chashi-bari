@@ -4,6 +4,8 @@ import { Check, ChevronsUpDown, Loader2, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { inputBase } from './core';
 import { Popover, PopoverContent, PopoverTrigger, type Option } from './overlay';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 export function useDebounced<T>(value: T, ms = 250) {
   const [v, setV] = useState(value);
@@ -15,11 +17,12 @@ const listCls = 'max-h-72 overflow-y-auto p-1';
 const itemCls = 'relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[selected=true]:bg-accent data-[disabled=true]:opacity-50';
 
 /** খোঁজা যায় এমন select — অনেক option থাকলে (supplier, category…) */
-export function Combobox({ value, onChange, options, placeholder = 'বাছুন', searchPlaceholder = 'খুঁজুন…', empty = 'কিছু পাওয়া যায়নি', className, invalid, disabled, id, clearable, footer }: {
+export function Combobox({ value, onChange, options, placeholder: ph, searchPlaceholder: sph, empty: emp, className, invalid, disabled, id, clearable, footer }: {
   value: string | null | undefined; onChange: (v: string) => void; options: Option[]; placeholder?: string; searchPlaceholder?: string;
   empty?: ReactNode; className?: string; invalid?: boolean; disabled?: boolean; id?: string; clearable?: boolean; footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const placeholder = ph ?? t(C.select), searchPlaceholder = sph ?? t(C.search), empty = emp ?? t(C.nothingFound);
   const selected = options.find((o) => o.value === String(value ?? ''));
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -64,13 +67,14 @@ export function Combobox({ value, onChange, options, placeholder = 'বাছু
  * শুধু এখনকার লেখার ফলাফল দেখায় — আগের খোঁজার পুরনো ফল ভুল করে বাছাই হয় না।
  * Enter: ফল এখনো না এলে অপেক্ষা করে; exact মিল (barcode/SKU) বা একটাই ফল হলে নিজে যোগ করে — barcode scanner-এর জন্য।
  */
-export function AsyncSearch<T>({ search, onPick, renderItem, getKey, placeholder = 'খুঁজুন…', className, autoFocus, invalid, minChars = 0, onEnterExact, isExact }: {
+export function AsyncSearch<T>({ search, onPick, renderItem, getKey, placeholder: ph, className, autoFocus, invalid, minChars = 0, onEnterExact, isExact }: {
   search: (q: string) => Promise<T[]>; onPick: (item: T) => void; renderItem: (item: T) => ReactNode; getKey: (item: T) => string | number;
   placeholder?: string; className?: string; autoFocus?: boolean; invalid?: boolean; minChars?: number;
   onEnterExact?: boolean;
   /** Enter-এ সরাসরি যোগ করার মত exact মিল কিনা (যেমন barcode == লেখা) */
   isExact?: (item: T, q: string) => boolean;
 }) {
+  const placeholder = ph ?? t(C.search);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<{ q: string; items: T[] }>({ q: '\u0000', items: [] });
@@ -122,7 +126,7 @@ export function AsyncSearch<T>({ search, onPick, renderItem, getKey, placeholder
       </div>
       {open && fresh && (items.length > 0 || cur) && (
         <Command.List className={cn(listCls, 'absolute left-0 right-0 top-full z-50 mt-1 rounded-lg border bg-popover shadow-lg animate-in')}>
-          <Command.Empty className="py-6 text-center text-sm text-muted-foreground">কিছু পাওয়া যায়নি</Command.Empty>
+          <Command.Empty className="py-6 text-center text-sm text-muted-foreground">{t(C.nothingFound)}</Command.Empty>
           {items.map((it) => (
             <Command.Item key={getKey(it)} value={String(getKey(it))} onSelect={() => pick(it)} className={itemCls}>{renderItem(it)}</Command.Item>
           ))}

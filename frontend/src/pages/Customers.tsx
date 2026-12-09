@@ -15,6 +15,9 @@ import { Dialog, useConfirm } from '@/components/ui/overlay';
 import { DataTable, FilterSelect, TableToolbar, fetchAllPages, useListState, useServerList, type Column } from '@/components/data-table';
 import { PhoneField, SelectField, SwitchField, TextField, TextareaField, applyServerError } from '@/components/form';
 import { Code, Muted } from '@/components/common';
+import { t, zm } from '@/i18n';
+import { C } from '@/i18n/common';
+import { CU } from '@/i18n/purchasing';
 
 export default function Customers() {
   const { can } = useAuth();
@@ -25,27 +28,27 @@ export default function Customers() {
   const types = useLookups('customer_type');
 
   const columns: Column<Customer>[] = [
-    { id: 'code', header: 'কোড', sortKey: 'code', fixed: true, cell: (c) => <Code>{c.code}</Code>, csv: (c) => c.code },
-    { id: 'name', header: 'নাম', sortKey: 'name', fixed: true, cell: (c) => <span className="flex items-center gap-2 font-medium">{c.name}{c.blacklisted && <Badge tone="red"><Ban />Blacklist</Badge>}</span>, csv: (c) => c.name },
-    { id: 'phone', header: 'ফোন', cell: (c) => c.phone ? <span className="num">{c.phone}</span> : <Muted>—</Muted>, csv: (c) => c.phone },
-    { id: 'district', header: 'জেলা', sortKey: 'district', cell: (c) => c.district ?? <Muted>—</Muted>, csv: (c) => c.district },
-    { id: 'address', header: 'ঠিকানা', defaultHidden: true, cell: (c) => <span className="line-clamp-1 max-w-64 text-muted-foreground">{c.address ?? '—'}</span>, csv: (c) => c.address },
-    { id: 'source', header: 'কোথা থেকে', cell: (c) => c.source?.label ?? <Muted>—</Muted>, csv: (c) => c.source?.label },
-    { id: 'type', header: 'ধরন', cell: (c) => c.customerType ? <Badge tone="outline">{c.customerType.label}</Badge> : <Muted>—</Muted>, csv: (c) => c.customerType?.label },
-    { id: 'createdAt', header: 'যোগ হয়েছে', sortKey: 'createdAt', cell: (c) => <Muted>{date(c.createdAt)}</Muted>, csv: (c) => c.createdAt.slice(0, 10) },
+    { id: 'code', header: t(C.code), sortKey: 'code', fixed: true, cell: (c) => <Code>{c.code}</Code>, csv: (c) => c.code },
+    { id: 'name', header: t(C.name), sortKey: 'name', fixed: true, cell: (c) => <span className="flex items-center gap-2 font-medium">{c.name}{c.blacklisted && <Badge tone="red"><Ban />Blacklist</Badge>}</span>, csv: (c) => c.name },
+    { id: 'phone', header: t(C.phone), cell: (c) => c.phone ? <span className="num">{c.phone}</span> : <Muted>—</Muted>, csv: (c) => c.phone },
+    { id: 'district', header: t(CU.district), sortKey: 'district', cell: (c) => c.district ?? <Muted>—</Muted>, csv: (c) => c.district },
+    { id: 'address', header: t(C.address), defaultHidden: true, cell: (c) => <span className="line-clamp-1 max-w-64 text-muted-foreground">{c.address ?? '—'}</span>, csv: (c) => c.address },
+    { id: 'source', header: t(CU.source), cell: (c) => c.source?.label ?? <Muted>—</Muted>, csv: (c) => c.source?.label },
+    { id: 'type', header: t(CU.type), cell: (c) => c.customerType ? <Badge tone="outline">{c.customerType.label}</Badge> : <Muted>—</Muted>, csv: (c) => c.customerType?.label },
+    { id: 'createdAt', header: t(CU.added), sortKey: 'createdAt', cell: (c) => <Muted>{date(c.createdAt)}</Muted>, csv: (c) => c.createdAt.slice(0, 10) },
   ];
 
   return (
     <>
-      <PageHeader title="Customer" description="ক্রেতাদের তালিকা — order লেখার সময় ফোন নম্বর দিলেই খুঁজে পাবে"
-        actions={<Can perm="customers.create"><Button onClick={() => setEditing('new')}><Plus />নতুন customer</Button></Can>} />
+      <PageHeader title={t(CU.title)} description={t(CU.subtitle)}
+        actions={<Can perm="customers.create"><Button onClick={() => setEditing('new')}><Plus />{t(CU.newCustomer)}</Button></Can>} />
       <DataTable columns={columns} rows={data?.rows} total={data?.total} state={state} loading={isLoading} fetching={isFetching} error={error}
         getRowId={(c) => c.id} onRowClick={can('customers.edit') ? (c) => setEditing(c) : undefined} storageKey="customers"
         exportCsv={can('customers.contact') ? { filename: 'customers.csv', fetchAll: () => fetchAllPages<Customer>('/customers', state.params) } : undefined}
-        toolbar={<TableToolbar state={state} searchPlaceholder="নাম, ফোন বা কোড…" filters={<>
-          <FilterSelect state={state} name="sourceId" placeholder="সব উৎস" options={sources.options} />
-          <FilterSelect state={state} name="customerTypeId" placeholder="সব ধরন" options={types.options} />
-          <FilterSelect state={state} name="blacklisted" placeholder="সবাই" options={[{ value: 'true', label: 'শুধু blacklist' }, { value: 'false', label: 'blacklist বাদে' }]} />
+        toolbar={<TableToolbar state={state} searchPlaceholder={t(CU.searchPh)} filters={<>
+          <FilterSelect state={state} name="sourceId" placeholder={t(CU.allSources)} options={sources.options} />
+          <FilterSelect state={state} name="customerTypeId" placeholder={t(CU.allTypes)} options={types.options} />
+          <FilterSelect state={state} name="blacklisted" placeholder={t(CU.everyone)} options={[{ value: 'true', label: t(CU.onlyBlacklist) }, { value: 'false', label: t(CU.exceptBlacklist) }]} />
         </>} />} />
       <CustomerDialog value={editing} onClose={() => setEditing(null)} />
     </>
@@ -53,8 +56,8 @@ export default function Customers() {
 }
 
 const schema = z.object({
-  name: z.string().trim().min(1, 'নাম দিন').max(120),
-  phone: z.string().refine((v) => v === '' || v.includes('•') || /^(\+?88)?01[3-9]\d{8}$/.test(v), 'ফোন নম্বর ঠিক নেই (01XXXXXXXXX)'),
+  name: z.string().trim().min(1, zm(CU.nameRequired)).max(120),
+  phone: z.string().refine((v) => v === '' || v.includes('•') || /^(\+?88)?01[3-9]\d{8}$/.test(v), zm(CU.phoneInvalid)),
   district: z.string().max(60), address: z.string().max(1000), sourceId: z.string(), customerTypeId: z.string(),
   blacklisted: z.boolean(), notes: z.string().max(2000),
 });
@@ -79,30 +82,30 @@ function CustomerDialog({ value, onClose }: { value: Customer | 'new' | null; on
     try {
       if (c) await put(`/customers/${c.id}`, body); else await post('/customers', body);
       await invalidate('/customers', '/dashboard');
-      toast.success(c ? 'হালনাগাদ হয়েছে' : 'Customer যোগ হয়েছে');
+      toast.success(t(c ? CU.updated : CU.addedToast));
       onClose();
     } catch (e) { applyServerError(form, e); }
   });
   const remove = async () => {
-    if (!c || !(await confirm({ title: `${c.name} মুছবেন?`, tone: 'danger', confirmText: 'মুছুন' }))) return;
-    try { await del(`/customers/${c.id}`); await invalidate('/customers'); toast.success('মুছে ফেলা হয়েছে'); onClose(); } catch (e) { toast.error(errMsg(e)); }
+    if (!c || !(await confirm({ title: t(CU.deleteTitle(c.name)), tone: 'danger', confirmText: t(C.delete) }))) return;
+    try { await del(`/customers/${c.id}`); await invalidate('/customers'); toast.success(t(CU.deleted)); onClose(); } catch (e) { toast.error(errMsg(e)); }
   };
 
   return (
-    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()} title={c ? `${c.name}` : 'নতুন customer'} description={c ? c.code : undefined} size="lg"
+    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()} title={c ? `${c.name}` : t(CU.newCustomer)} description={c ? c.code : undefined} size="lg"
       footer={<>
-        {c && can('customers.delete') && <Button variant="ghost" className="mr-auto text-destructive" onClick={remove}><Trash2 />মুছুন</Button>}
-        <Button variant="outline" onClick={onClose}>বাতিল</Button><Button onClick={submit} loading={form.formState.isSubmitting}>সংরক্ষণ</Button>
+        {c && can('customers.delete') && <Button variant="ghost" className="mr-auto text-destructive" onClick={remove}><Trash2 />{t(C.delete)}</Button>}
+        <Button variant="outline" onClick={onClose}>{t(C.cancel)}</Button><Button onClick={submit} loading={form.formState.isSubmitting}>{t(C.save)}</Button>
       </>}>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-        <TextField form={form} name="name" label="নাম" required autoFocus />
-        <PhoneField form={form} name="phone" disabled={!!c && !contact} hint={c && !contact ? 'ফোন দেখার অনুমতি নেই' : undefined} />
-        <TextField form={form} name="district" label="জেলা" />
-        <SelectField form={form} name="customerTypeId" label="ধরন" options={types.options} clearable placeholder="বাছুন" />
-        <TextareaField form={form} name="address" label="ঠিকানা" rows={2} className="sm:col-span-2" disabled={!!c && !contact} />
-        <SelectField form={form} name="sourceId" label="কোথা থেকে এসেছে" options={sources.options} clearable placeholder="বাছুন" />
-        <TextareaField form={form} name="notes" label="নোট" rows={1} />
-        <SwitchField form={form} name="blacklisted" label="Blacklist" hint="ভুয়া order, বারবার ফেরত — এমন ক্রেতা চিহ্নিত রাখুন" className="sm:col-span-2" />
+        <TextField form={form} name="name" label={t(C.name)} required autoFocus />
+        <PhoneField form={form} name="phone" disabled={!!c && !contact} hint={c && !contact ? t(CU.noPhonePerm) : undefined} />
+        <TextField form={form} name="district" label={t(CU.district)} />
+        <SelectField form={form} name="customerTypeId" label={t(CU.type)} options={types.options} clearable placeholder={t(C.select)} />
+        <TextareaField form={form} name="address" label={t(C.address)} rows={2} className="sm:col-span-2" disabled={!!c && !contact} />
+        <SelectField form={form} name="sourceId" label={t(CU.cameFrom)} options={sources.options} clearable placeholder={t(C.select)} />
+        <TextareaField form={form} name="notes" label={t(C.notes)} rows={1} />
+        <SwitchField form={form} name="blacklisted" label="Blacklist" hint={t(CU.blacklistHint)} className="sm:col-span-2" />
         <button type="submit" hidden />
       </form>
     </Dialog>

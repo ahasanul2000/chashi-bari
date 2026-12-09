@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { Button } from './ui/core';
 import { EmptyState } from './data-table';
 import { toast } from 'sonner';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 /** কেনা, transfer, stock ঠিক করা — সব কাগজের পণ্যের সারি */
 export interface Line {
@@ -29,7 +31,7 @@ export function useLines() {
   const add = (l: Line) => {
     const existing = lines.find((x) => x.variantId === l.variantId);
     if (existing) {
-      toast.info(`${l.productName} আগেই আছে`);
+      toast.info(t(C.alreadyAdded(l.productName)));
       setTimeout(() => document.getElementById(`qty-${existing.key}`)?.focus(), 30);
       return;
     }
@@ -67,14 +69,14 @@ export function LinesTable({ lines, columns, onRemove, empty, footer }: {
   columns: { header: ReactNode; className?: string; align?: 'right' | 'center'; cell: (l: Line, i: number) => ReactNode }[];
   onRemove: (key: string) => void; empty?: ReactNode; footer?: ReactNode;
 }) {
-  if (!lines.length) return <div className="rounded-lg border border-dashed py-10">{empty ?? <EmptyState title="এখনো কোনো পণ্য নেই" description="উপরের ঘরে নাম, SKU লিখে বা barcode scan করে পণ্য যোগ করুন" />}</div>;
+  if (!lines.length) return <div className="rounded-lg border border-dashed py-10">{empty ?? <EmptyState title={t(C.noLinesTitle)} description={t(C.noLinesHint)} />}</div>;
   return (
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[40rem] text-sm">
         <thead className="bg-muted/60 text-[13px] text-muted-foreground">
           <tr>
             <th className="w-8 px-3 py-2 text-left font-medium">#</th>
-            <th className="px-2 py-2 text-left font-medium">পণ্য</th>
+            <th className="px-2 py-2 text-left font-medium">{t(C.product)}</th>
             {columns.map((c, i) => <th key={i} className={cn('px-2 py-2 font-medium', c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left', c.className)}>{c.header}</th>)}
             <th className="w-10" />
           </tr>
@@ -88,7 +90,7 @@ export function LinesTable({ lines, columns, onRemove, empty, footer }: {
                 <div className="num text-xs text-muted-foreground">{l.sku}</div>
               </td>
               {columns.map((c, k) => <td key={k} className={cn('px-2 py-2', c.align === 'right' && 'num text-right', c.align === 'center' && 'text-center', c.className)}>{c.cell(l, i)}</td>)}
-              <td className="py-2 pr-2"><Button type="button" variant="ghost" size="icon-sm" onClick={() => onRemove(l.key)} aria-label="সরান"><Trash2 className="text-muted-foreground" /></Button></td>
+              <td className="py-2 pr-2"><Button type="button" variant="ghost" size="icon-sm" onClick={() => onRemove(l.key)} aria-label={t(C.remove)}><Trash2 className="text-muted-foreground" /></Button></td>
             </tr>
           ))}
         </tbody>

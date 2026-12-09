@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
+import { ze, type Msg } from './i18n';
 
 /** Zod schema দিয়ে body যাচাই; ভুল হলে প্রথম ভুলটা বাংলায় ফেরত দেয় (field সহ) */
 export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -12,19 +13,20 @@ export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T
 
 const emptyToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
 
+/** label = [বাংলা, English] — ভুলের বার্তা request-এর ভাষায় */
 export const zs = {
-  text: (label: string, max = 200) => z.string({ error: `${label} দিন` }).trim().min(1, `${label} দিন`).max(max, `${label} অনেক বড়`),
-  optText: (max = 2000) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional()),
-  id: (label: string) => z.coerce.number({ error: `${label} বাছুন` }).int().positive(`${label} বাছুন`),
+  text: ([bn, en]: Msg, max = 200) => z.string(ze(`${bn} দিন`, `${en} is required`)).trim().min(1, ze(`${bn} দিন`, `${en} is required`)).max(max, ze(`${bn} অনেক বড়`, `${en} is too long`)),
+  optText: (max = 2000) => z.preprocess(emptyToNull, z.string().trim().max(max, ze('লেখা অনেক বড়', 'Text is too long')).nullable().optional()),
+  id: ([bn, en]: Msg) => z.coerce.number(ze(`${bn} বাছুন`, `Select ${en.toLowerCase()}`)).int().positive(ze(`${bn} বাছুন`, `Select ${en.toLowerCase()}`)),
   optId: () => z.preprocess(emptyToNull, z.coerce.number().int().positive().nullable().optional()),
-  money: (label: string) => z.coerce.number({ error: `${label} সঠিক সংখ্যা দিন` }).min(0, `${label} মাইনাস হতে পারে না`).max(1e11),
-  optMoney: (label: string) => z.preprocess(emptyToNull, z.coerce.number({ error: `${label} সঠিক সংখ্যা দিন` }).min(0, `${label} মাইনাস হতে পারে না`).nullable().optional()),
-  qty: (label = 'পরিমাণ') => z.coerce.number({ error: `${label} দিন` }).positive(`${label} ০-এর বেশি হতে হবে`).max(1e9),
+  money: ([bn, en]: Msg) => z.coerce.number(ze(`${bn} সঠিক সংখ্যা দিন`, `${en} must be a number`)).min(0, ze(`${bn} মাইনাস হতে পারে না`, `${en} cannot be negative`)).max(1e11),
+  optMoney: ([bn, en]: Msg) => z.preprocess(emptyToNull, z.coerce.number(ze(`${bn} সঠিক সংখ্যা দিন`, `${en} must be a number`)).min(0, ze(`${bn} মাইনাস হতে পারে না`, `${en} cannot be negative`)).nullable().optional()),
+  qty: ([bn, en]: Msg = ['পরিমাণ', 'Quantity']) => z.coerce.number(ze(`${bn} দিন`, `${en} is required`)).positive(ze(`${bn} ০-এর বেশি হতে হবে`, `${en} must be more than 0`)).max(1e9),
   /** YYYY-MM-DD, ভবিষ্যতের তারিখ নয় (Dhaka সময়) */
-  pastDate: (label = 'তারিখ') => z.string({ error: `${label} দিন` }).regex(/^\d{4}-\d{2}-\d{2}$/, `${label} দিন`).refine((d) => d <= todayDhaka(), `${label} ভবিষ্যতের হতে পারে না`),
+  pastDate: ([bn, en]: Msg = ['তারিখ', 'Date']) => z.string(ze(`${bn} দিন`, `${en} is required`)).regex(/^\d{4}-\d{2}-\d{2}$/, ze(`${bn} দিন`, `${en} is required`)).refine((d) => d <= todayDhaka(), ze(`${bn} ভবিষ্যতের হতে পারে না`, `${en} cannot be in the future`)),
   bool: () => z.coerce.boolean(),
   /** বাংলাদেশি মোবাইল: +8801…, 8801…, 01… সব 01XXXXXXXXX-এ */
-  optPhone: () => z.preprocess(emptyToNull, z.string().transform(normalizePhone).refine((p) => /^01[3-9]\d{8}$/.test(p), 'ফোন নম্বর ঠিক নেই (01XXXXXXXXX)').nullable().optional()),
+  optPhone: () => z.preprocess(emptyToNull, z.string().transform(normalizePhone).refine((p) => /^01[3-9]\d{8}$/.test(p), ze('ফোন নম্বর ঠিক নেই (01XXXXXXXXX)', 'Invalid phone number (01XXXXXXXXX)')).nullable().optional()),
 };
 
 export function normalizePhone(raw: string) {

@@ -20,6 +20,9 @@ import { ComboField, DateField, MoneyField, SelectField, TextareaField, applySer
 import { Code, Muted } from '@/components/common';
 import { DateRange } from '../stock/Stock';
 import { useSupplierOptions } from './Purchases';
+import { t, zm } from '@/i18n';
+import { C } from '@/i18n/common';
+import { SU } from '@/i18n/purchasing';
 
 export default function SupplierPayments() {
   const [sp, setSp] = useSearchParams();
@@ -31,11 +34,11 @@ export default function SupplierPayments() {
 
   return (
     <>
-      <PageHeader title="Supplier পরিশোধ" description="Supplier-কে দেওয়া সব টাকার হিসাব"
-        actions={<Can perm="suppliers.pay"><Button onClick={() => setCreating(true)}><Plus />টাকা দিন</Button></Can>} />
+      <PageHeader title={t(SU.paymentsTitle)} description={t(SU.paymentsSubtitle)}
+        actions={<Can perm="suppliers.pay"><Button onClick={() => setCreating(true)}><Plus />{t(SU.pay)}</Button></Can>} />
       <PaymentsTable state={state} data={data} loading={isLoading} fetching={isFetching} error={error}
-        toolbar={<TableToolbar state={state} searchPlaceholder="নম্বর বা supplier…" filters={<>
-          <Combobox value={state.filters.supplierId} onChange={(v) => state.setFilter('supplierId', v)} options={suppliers.all.map((s) => ({ value: String(s.id), label: s.name }))} placeholder="সব supplier" clearable className="w-44" />
+        toolbar={<TableToolbar state={state} searchPlaceholder={t(SU.paySearchPh)} filters={<>
+          <Combobox value={state.filters.supplierId} onChange={(v) => state.setFilter('supplierId', v)} options={suppliers.all.map((s) => ({ value: String(s.id), label: s.name }))} placeholder={t(C.allSuppliers)} clearable className="w-44" />
           <DateRange from={state.filters.from} to={state.filters.to} onChange={(from, to) => state.setFilters({ from, to })} />
         </>} />} />
       <PaymentDialog open={creating} onOpenChange={setCreating} />
@@ -49,28 +52,28 @@ export function PaymentsTable({ state, data, loading, fetching, error, toolbar, 
   const { can } = useAuth();
   const confirm = useConfirm();
   const voidPay = useAction(({ id, reason }: { id: number; reason: string }) => post(`/supplier-payments/${id}/void`, { reason }), {
-    invalidate: ['/supplier-payments', '/suppliers', '/purchases', '/dashboard'], success: 'পরিশোধ বাতিল হয়েছে',
+    invalidate: ['/supplier-payments', '/suppliers', '/purchases', '/dashboard'], success: t(SU.voidedToast),
   });
   const columns: Column<SupplierPayment>[] = [
-    { id: 'code', header: 'নম্বর', fixed: true, cell: (p) => <Code>{p.code}</Code>, csv: (p) => p.code },
-    { id: 'date', header: 'তারিখ', sortKey: 'date', cell: (p) => date(p.date), csv: (p) => p.date },
-    ...(hideSupplier ? [] : [{ id: 'supplier', header: 'Supplier', cell: (p: SupplierPayment) => p.supplier ? <Link to={`/suppliers/${p.supplier.id}`} className="font-medium hover:underline">{p.supplier.name}</Link> : '—', csv: (p: SupplierPayment) => p.supplier?.name }]),
-    { id: 'purchase', header: 'কেনার নম্বর', cell: (p) => p.purchase ? <Link to={`/purchases?open=${p.purchase.id}`} className="num text-xs font-medium text-primary hover:underline">{p.purchase.code}</Link> : <Muted>সাধারণ</Muted>, csv: (p) => p.purchase?.code },
-    { id: 'method', header: 'মাধ্যম', cell: (p) => p.method ?? <Muted>—</Muted>, csv: (p) => p.method },
-    { id: 'amount', header: 'টাকা', align: 'right', fixed: true, cell: (p) => <span className={p.voidedAt ? 'text-muted-foreground line-through' : 'font-semibold'}>{money(p.amount)}</span>, csv: (p) => p.amount },
-    { id: 'status', header: '', cell: (p) => p.voidedAt ? <Badge tone="red" title={p.voidReason ?? ''}>বাতিল</Badge> : null },
-    { id: 'note', header: 'নোট', defaultHidden: true, cell: (p) => <span className="line-clamp-1 max-w-56 text-muted-foreground">{p.voidedAt ? `বাতিল: ${p.voidReason}` : p.note ?? '—'}</span>, csv: (p) => p.note },
-    { id: 'by', header: 'কে দিয়েছে', defaultHidden: true, cell: (p) => <Muted>{p.createdBy ?? '—'}</Muted> },
+    { id: 'code', header: t(C.number), fixed: true, cell: (p) => <Code>{p.code}</Code>, csv: (p) => p.code },
+    { id: 'date', header: t(C.date), sortKey: 'date', cell: (p) => date(p.date), csv: (p) => p.date },
+    ...(hideSupplier ? [] : [{ id: 'supplier', header: t(C.supplier), cell: (p: SupplierPayment) => p.supplier ? <Link to={`/suppliers/${p.supplier.id}`} className="font-medium hover:underline">{p.supplier.name}</Link> : '—', csv: (p: SupplierPayment) => p.supplier?.name }]),
+    { id: 'purchase', header: t(SU.purchaseNo), cell: (p) => p.purchase ? <Link to={`/purchases?open=${p.purchase.id}`} className="num text-xs font-medium text-primary hover:underline">{p.purchase.code}</Link> : <Muted>{t(SU.general)}</Muted>, csv: (p) => p.purchase?.code },
+    { id: 'method', header: t(SU.method), cell: (p) => p.method ?? <Muted>—</Muted>, csv: (p) => p.method },
+    { id: 'amount', header: t(C.amount), align: 'right', fixed: true, cell: (p) => <span className={p.voidedAt ? 'text-muted-foreground line-through' : 'font-semibold'}>{money(p.amount)}</span>, csv: (p) => p.amount },
+    { id: 'status', header: '', cell: (p) => p.voidedAt ? <Badge tone="red" title={p.voidReason ?? ''}>{t(SU.voided)}</Badge> : null },
+    { id: 'note', header: t(C.note), defaultHidden: true, cell: (p) => <span className="line-clamp-1 max-w-56 text-muted-foreground">{p.voidedAt ? t(SU.voidedX(p.voidReason ?? '')) : p.note ?? '—'}</span>, csv: (p) => p.note },
+    { id: 'by', header: t(SU.paidBy), defaultHidden: true, cell: (p) => <Muted>{p.createdBy ?? '—'}</Muted> },
     {
       id: 'actions', header: '', fixed: true, align: 'right',
       cell: (p) => !p.voidedAt && can('suppliers.pay') ? (
         <Menu>
-          <MenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="আরও"><MoreHorizontal /></Button></MenuTrigger>
+          <MenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t(C.more)}><MoreHorizontal /></Button></MenuTrigger>
           <MenuContent>
             <MenuItem danger onSelect={async () => {
-              const r = await confirm({ title: `${p.code} বাতিল করবেন?`, description: `${money(p.amount)} আবার supplier-এর বাকিতে যোগ হবে।`, tone: 'danger', confirmText: 'বাতিল করুন', reason: { label: 'কারণ', placeholder: 'যেমন: ভুল করে লেখা হয়েছিল' } });
+              const r = await confirm({ title: t(SU.voidTitle(p.code)), description: t(SU.voidDesc(money(p.amount))), tone: 'danger', confirmText: t(SU.voidConfirm), reason: { label: t(C.reason), placeholder: t(SU.voidReasonPh) } });
               if (r) voidPay.mutate({ id: p.id, reason: r.reason });
-            }}><Ban />বাতিল করুন</MenuItem>
+            }}><Ban />{t(SU.voidConfirm)}</MenuItem>
           </MenuContent>
         </Menu>
       ) : null,
@@ -84,8 +87,8 @@ export function PaymentsTable({ state, data, loading, fetching, error, toolbar, 
 }
 
 const schema = z.object({
-  supplierId: z.string().min(1, 'Supplier বাছুন'), purchaseId: z.string(), date: z.string().min(1, 'তারিখ দিন'),
-  amount: z.string().refine((v) => Number(v) > 0, 'টাকার পরিমাণ দিন'), methodId: z.string(), note: z.string().max(1000),
+  supplierId: z.string().min(1, zm(SU.supplierRequired)), purchaseId: z.string(), date: z.string().min(1, zm(SU.dateRequired)),
+  amount: z.string().refine((v) => Number(v) > 0, zm(SU.amountRequired)), methodId: z.string(), note: z.string().max(1000),
 });
 
 /** Supplier-কে টাকা দেওয়া। purchase দিলে সেই কেনার বিপরীতে। */
@@ -106,7 +109,7 @@ export function PaymentDialog({ open, onOpenChange, supplierId, purchase }: {
     queryKey: ['/purchases', 'due', sid], enabled: open && !!sid && !purchase,
     queryFn: () => get<Page<Purchase>>('/purchases', { supplierId: sid, status: 'received', pageSize: 100 }),
   });
-  const purchaseOpts = (duePurchases.data?.rows ?? []).filter((p) => (p.due ?? 0) > 0).map((p) => ({ value: String(p.id), label: `${p.code} · ${date(p.date)}`, hint: `বাকি ${money(p.due)}` }));
+  const purchaseOpts = (duePurchases.data?.rows ?? []).filter((p) => (p.due ?? 0) > 0).map((p) => ({ value: String(p.id), label: `${p.code} · ${date(p.date)}`, hint: t(SU.dueX(money(p.due))) }));
 
   const submit = form.handleSubmit(async (v) => {
     try {
@@ -114,30 +117,30 @@ export function PaymentDialog({ open, onOpenChange, supplierId, purchase }: {
         supplierId: Number(v.supplierId), purchaseId: v.purchaseId ? Number(v.purchaseId) : null, date: v.date, amount: Number(v.amount), methodId: v.methodId || null, note: v.note || null,
       });
       await invalidate('/supplier-payments', '/suppliers', '/purchases', '/dashboard');
-      toast.success(`${r.code} — ${money(Number(v.amount))} দেওয়া হয়েছে`);
+      toast.success(t(SU.paidToast(r.code, money(Number(v.amount)))));
       onOpenChange(false);
     } catch (e) { applyServerError(form, e); }
   });
 
   const due = supplier.data?.due;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Supplier-কে টাকা দিন" description={purchase ? `কেনা ${purchase.code}-এর বিপরীতে` : undefined}
-      footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>বাতিল</Button><Button onClick={submit} loading={form.formState.isSubmitting}>টাকা দিন</Button></>}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t(SU.payDialogTitle)} description={purchase ? t(SU.againstX(purchase.code)) : undefined}
+      footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>{t(C.cancel)}</Button><Button onClick={submit} loading={form.formState.isSubmitting}>{t(SU.pay)}</Button></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <ComboField form={form} name="supplierId" label="Supplier" required options={suppliers.options} disabled={!!supplierId} />
+        <ComboField form={form} name="supplierId" label={t(C.supplier)} required options={suppliers.options} disabled={!!supplierId} />
         {due != null && (
           <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2 text-sm">
-            <span className="text-muted-foreground">মোট বাকি</span>
-            <span className="num font-semibold">{due < 0 ? `অগ্রিম ${money(-due)}` : money(due)}</span>
+            <span className="text-muted-foreground">{t(SU.totalDue)}</span>
+            <span className="num font-semibold">{due < 0 ? t(SU.advanceX(money(-due))) : money(due)}</span>
           </div>
         )}
-        {!purchase && sid && <SelectField form={form} name="purchaseId" label="কোন কেনার বিপরীতে" options={purchaseOpts} placeholder="সাধারণ (কোনো নির্দিষ্ট কেনা নয়)" clearable />}
+        {!purchase && sid && <SelectField form={form} name="purchaseId" label={t(SU.againstWhich)} options={purchaseOpts} placeholder={t(SU.generalPh)} clearable />}
         <div className="grid grid-cols-2 gap-4">
-          <MoneyField form={form} name="amount" label="টাকা" required />
+          <MoneyField form={form} name="amount" label={t(C.amount)} required />
           <DateField form={form} name="date" required />
         </div>
-        <SelectField form={form} name="methodId" label="মাধ্যম" options={methods.options} clearable placeholder="বাছুন" />
-        <TextareaField form={form} name="note" label="নোট" rows={2} placeholder="যেমন: bKash ট্রানজেকশন নম্বর" />
+        <SelectField form={form} name="methodId" label={t(SU.method)} options={methods.options} clearable placeholder={t(C.select)} />
+        <TextareaField form={form} name="note" label={t(C.note)} rows={2} placeholder={t(SU.payNotePh)} />
         <button type="submit" hidden />
       </form>
     </Dialog>

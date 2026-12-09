@@ -16,6 +16,9 @@ import { Dialog } from '@/components/ui/overlay';
 import { DataTable, FilterSelect, TableToolbar, fetchAllPages, useListState, useServerList, type Column } from '@/components/data-table';
 import { MoneyField, PhoneField, SwitchField, TextField, TextareaField, applyServerError } from '@/components/form';
 import { Code, Muted } from '@/components/common';
+import { t, zm } from '@/i18n';
+import { C } from '@/i18n/common';
+import { SU } from '@/i18n/purchasing';
 
 export default function Suppliers() {
   const nav = useNavigate();
@@ -26,32 +29,32 @@ export default function Suppliers() {
   const { data, isLoading, isFetching, error } = useServerList<Supplier>('/suppliers', state);
 
   const columns: Column<Supplier>[] = [
-    { id: 'code', header: 'কোড', sortKey: 'code', fixed: true, cell: (s) => <Code>{s.code}</Code>, csv: (s) => s.code },
-    { id: 'name', header: 'নাম', sortKey: 'name', fixed: true, cell: (s) => <div><div className="font-medium">{s.name}</div>{s.company && <Muted>{s.company}</Muted>}</div>, csv: (s) => s.name },
-    { id: 'phone', header: 'ফোন', cell: (s) => s.phone ? <a href={`tel:${s.phone}`} onClick={(e) => e.stopPropagation()} className="num hover:underline">{s.phone}</a> : <Muted>—</Muted>, csv: (s) => s.phone },
-    { id: 'items', header: 'কী দেয়', cell: (s) => <span className="line-clamp-1 max-w-56 text-muted-foreground">{s.items ?? '—'}</span>, csv: (s) => s.items },
+    { id: 'code', header: t(C.code), sortKey: 'code', fixed: true, cell: (s) => <Code>{s.code}</Code>, csv: (s) => s.code },
+    { id: 'name', header: t(C.name), sortKey: 'name', fixed: true, cell: (s) => <div><div className="font-medium">{s.name}</div>{s.company && <Muted>{s.company}</Muted>}</div>, csv: (s) => s.name },
+    { id: 'phone', header: t(C.phone), cell: (s) => s.phone ? <a href={`tel:${s.phone}`} onClick={(e) => e.stopPropagation()} className="num hover:underline">{s.phone}</a> : <Muted>—</Muted>, csv: (s) => s.phone },
+    { id: 'items', header: t(SU.supplies), cell: (s) => <span className="line-clamp-1 max-w-56 text-muted-foreground">{s.items ?? '—'}</span>, csv: (s) => s.items },
     ...(showBal ? [
-      { id: 'purchased', header: 'মোট কেনা', align: 'right' as const, defaultHidden: true, cell: (s: Supplier) => money(s.totalPurchased), csv: (s: Supplier) => s.totalPurchased },
-      { id: 'paid', header: 'মোট দেওয়া', align: 'right' as const, defaultHidden: true, cell: (s: Supplier) => money(s.totalPaid), csv: (s: Supplier) => s.totalPaid },
+      { id: 'purchased', header: t(SU.totalPurchased), align: 'right' as const, defaultHidden: true, cell: (s: Supplier) => money(s.totalPurchased), csv: (s: Supplier) => s.totalPurchased },
+      { id: 'paid', header: t(SU.totalPaid), align: 'right' as const, defaultHidden: true, cell: (s: Supplier) => money(s.totalPaid), csv: (s: Supplier) => s.totalPaid },
       {
-        id: 'due', header: 'বাকি', sortKey: 'due', align: 'right' as const, csv: (s: Supplier) => s.due,
-        cell: (s: Supplier) => (s.due ?? 0) > 0 ? <span className="font-semibold text-destructive">{money(s.due)}</span> : (s.due ?? 0) < 0 ? <Badge tone="blue">অগ্রিম {money(-(s.due ?? 0))}</Badge> : <Muted>০</Muted>,
+        id: 'due', header: t(SU.due), sortKey: 'due', align: 'right' as const, csv: (s: Supplier) => s.due,
+        cell: (s: Supplier) => (s.due ?? 0) > 0 ? <span className="font-semibold text-destructive">{money(s.due)}</span> : (s.due ?? 0) < 0 ? <Badge tone="blue">{t(SU.advanceX(money(-(s.due ?? 0))))}</Badge> : <Muted>{t(SU.zero)}</Muted>,
       },
-      { id: 'last', header: 'শেষ কেনা', align: 'right' as const, cell: (s: Supplier) => <Muted>{date(s.lastPurchase)}</Muted> },
+      { id: 'last', header: t(SU.lastPurchase), align: 'right' as const, cell: (s: Supplier) => <Muted>{date(s.lastPurchase)}</Muted> },
     ] : []),
-    { id: 'active', header: 'অবস্থা', cell: (s) => (s.active ? <Badge tone="green">চালু</Badge> : <Badge>বন্ধ</Badge>) },
+    { id: 'active', header: t(C.status), cell: (s) => (s.active ? <Badge tone="green">{t(C.active)}</Badge> : <Badge>{t(C.inactive)}</Badge>) },
   ];
 
   return (
     <>
-      <PageHeader title="Supplier" description="যাদের কাছ থেকে মাল কেনেন, আর কার কাছে কত বাকি"
-        actions={<Can perm="suppliers.create"><Button onClick={() => setCreating(true)}><Plus />নতুন supplier</Button></Can>} />
+      <PageHeader title={t(SU.title)} description={t(SU.subtitle)}
+        actions={<Can perm="suppliers.create"><Button onClick={() => setCreating(true)}><Plus />{t(SU.newSupplier)}</Button></Can>} />
       <DataTable columns={columns} rows={data?.rows} total={data?.total} state={state} loading={isLoading} fetching={isFetching} error={error}
         getRowId={(s) => s.id} onRowClick={(s) => nav(`/suppliers/${s.id}`)} storageKey="suppliers"
         rowClassName={(s) => (s.active ? undefined : 'opacity-60')}
         exportCsv={{ filename: 'suppliers.csv', fetchAll: () => fetchAllPages<Supplier>('/suppliers', state.params) }}
-        toolbar={<TableToolbar state={state} searchPlaceholder="নাম, কোড, ফোন…" filters={
-          <FilterSelect state={state} name="active" placeholder="চালু ও বন্ধ" options={[{ value: 'true', label: 'শুধু চালু' }, { value: 'false', label: 'শুধু বন্ধ' }]} />
+        toolbar={<TableToolbar state={state} searchPlaceholder={t(SU.searchPh)} filters={
+          <FilterSelect state={state} name="active" placeholder={t(C.activeAndInactive)} options={[{ value: 'true', label: t(C.onlyActive) }, { value: 'false', label: t(C.onlyInactive) }]} />
         } />} />
       <SupplierDialog open={creating} onOpenChange={setCreating} onSaved={(s) => nav(`/suppliers/${s.id}`)} />
     </>
@@ -59,10 +62,10 @@ export default function Suppliers() {
 }
 
 const schema = z.object({
-  name: z.string().trim().min(1, 'নাম দিন').max(120),
-  company: z.string().max(120), phone: z.string().refine((v) => v === '' || /^(\+?88)?01[3-9]\d{8}$/.test(v), 'ফোন নম্বর ঠিক নেই (01XXXXXXXXX)'),
+  name: z.string().trim().min(1, zm(SU.nameRequired)).max(120),
+  company: z.string().max(120), phone: z.string().refine((v) => v === '' || /^(\+?88)?01[3-9]\d{8}$/.test(v), zm(SU.phoneInvalid)),
   address: z.string().max(500), items: z.string().max(500),
-  openingDue: z.string().refine((v) => v === '' || (!isNaN(Number(v)) && Number(v) >= 0), 'সঠিক টাকা দিন'),
+  openingDue: z.string().refine((v) => v === '' || (!isNaN(Number(v)) && Number(v) >= 0), zm(SU.validMoney)),
   active: z.boolean(), notes: z.string().max(2000),
 });
 
@@ -82,23 +85,23 @@ export function SupplierDialog({ open, onOpenChange, supplier, onSaved }: { open
     try {
       const s = supplier ? await put<Supplier>(`/suppliers/${supplier.id}`, body) : await post<Supplier>('/suppliers', body);
       await invalidate('/suppliers', '/dashboard');
-      toast.success(supplier ? 'হালনাগাদ হয়েছে' : `${s.code} — supplier যোগ হয়েছে`);
+      toast.success(supplier ? t(SU.updated) : t(SU.addedX(s.code)));
       onOpenChange(false); onSaved?.(s);
     } catch (e) { applyServerError(form, e); }
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={supplier ? 'Supplier সম্পাদনা' : 'নতুন supplier'} size="lg"
-      footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>বাতিল</Button><Button onClick={submit} loading={form.formState.isSubmitting}>সংরক্ষণ</Button></>}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={supplier ? t(SU.editTitle) : t(SU.newSupplier)} size="lg"
+      footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>{t(C.cancel)}</Button><Button onClick={submit} loading={form.formState.isSubmitting}>{t(C.save)}</Button></>}>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-        <TextField form={form} name="name" label="নাম" required autoFocus />
-        <TextField form={form} name="company" label="প্রতিষ্ঠান" placeholder="ঐচ্ছিক" />
+        <TextField form={form} name="name" label={t(C.name)} required autoFocus />
+        <TextField form={form} name="company" label={t(SU.company)} placeholder={t(C.optional)} />
         <PhoneField form={form} name="phone" />
-        <TextField form={form} name="items" label="কী কী দেয়" placeholder="যেমন: ঘি, মধু" />
-        <TextareaField form={form} name="address" label="ঠিকানা" rows={2} className="sm:col-span-2" />
-        {can('suppliers.balance') && <MoneyField form={form} name="openingDue" label="শুরুর বাকি" hint="সিস্টেম চালুর আগে যত টাকা বাকি ছিল" />}
-        <TextareaField form={form} name="notes" label="নোট" rows={2} className={can('suppliers.balance') ? '' : 'sm:col-span-2'} />
-        {supplier && <SwitchField form={form} name="active" label="চালু আছে" hint="বন্ধ করলে নতুন কেনায় দেখাবে না" className="sm:col-span-2" />}
+        <TextField form={form} name="items" label={t(SU.suppliesLabel)} placeholder={t(SU.suppliesPh)} />
+        <TextareaField form={form} name="address" label={t(C.address)} rows={2} className="sm:col-span-2" />
+        {can('suppliers.balance') && <MoneyField form={form} name="openingDue" label={t(SU.openingDue)} hint={t(SU.openingDueHint)} />}
+        <TextareaField form={form} name="notes" label={t(C.notes)} rows={2} className={can('suppliers.balance') ? '' : 'sm:col-span-2'} />
+        {supplier && <SwitchField form={form} name="active" label={t(C.isActive)} hint={t(SU.activeHint)} className="sm:col-span-2" />}
         <button type="submit" hidden />
       </form>
     </Dialog>

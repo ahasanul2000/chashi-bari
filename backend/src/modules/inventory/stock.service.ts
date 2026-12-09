@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { round3, round4 } from '../../common/validation';
 import { MovementType, StockMovement } from '../../entities';
+import { tr, ze } from '../../common/i18n';
 
 export interface MoveInput {
   date: string;
@@ -30,12 +31,12 @@ const COST_IN: MovementType[] = ['opening', 'purchase', 'adjust'];
 @Injectable()
 export class StockService {
   async move(em: EntityManager, m: MoveInput, opts: { allowNegative?: boolean } = {}) {
-    if (!m.quantity) throw new BadRequestException('পরিমাণ ০ হতে পারে না');
+    if (!m.quantity) throw new BadRequestException(tr('পরিমাণ ০ হতে পারে না', 'Quantity cannot be 0'));
     const qty = round3(m.quantity);
 
     // ১) variant lock (একই variant-এ সব কাজ সারিতে দাঁড়ায়)
     const [v] = await em.query(`SELECT id, sku, name, "avgCost"::float AS "avgCost", "productId" FROM product_variant WHERE id = $1 FOR UPDATE`, [m.variantId]);
-    if (!v) throw new BadRequestException('পণ্য পাওয়া যায়নি');
+    if (!v) throw new BadRequestException(tr('পণ্য পাওয়া যায়নি', 'Product not found'));
 
     // ২) এই গুদামের level (না থাকলে তৈরি) lock
     await em.query(`INSERT INTO stock_level ("variantId", "warehouseId", "onHand", reserved) VALUES ($1, $2, 0, 0) ON CONFLICT ("variantId", "warehouseId") DO NOTHING`, [m.variantId, m.warehouseId]);
@@ -45,7 +46,7 @@ export class StockService {
     if (qty < 0 && !opts.allowNegative && newOnHand < lvl.reserved) {
       const available = round3(lvl.onHand - lvl.reserved);
       const [p] = await em.query(`SELECT name FROM product WHERE id = $1`, [v.productId]);
-      throw new BadRequestException(`${p?.name ?? ''} ${v.name} (${v.sku}): এই গুদামে আছে ${available}, লাগবে ${-qty}`);
+      throw new BadRequestException(tr(`${p?.name ?? ''} ${v.name} (${v.sku}): এই গুদামে আছে ${available}, লাগবে ${-qty}`, `${p?.name ?? ''} ${v.name} (${v.sku}): ${available} in this warehouse, ${-qty} needed`));
     }
 
     // ৩) গড় ক্রয় মূল্য

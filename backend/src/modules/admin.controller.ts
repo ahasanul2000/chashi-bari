@@ -7,16 +7,17 @@ import { ListQuery, like } from '../common/pagination';
 import { parse, zs } from '../common/validation';
 import { AuditLog, Role, User, Warehouse } from '../entities';
 import { ALL_PERMISSIONS } from '../permissions';
+import { tr, ze } from '../common/i18n';
 
 const userSchema = z.object({
-  name: zs.text('নাম', 80),
-  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Username ৩-৩২ অক্ষর: ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, . _ -').optional(),
-  password: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8, 'Password কমপক্ষে ৮ অক্ষর').max(100).optional()),
-  roleIds: z.array(z.coerce.number().int().positive()).min(1, 'কমপক্ষে একটা role দিন'),
+  name: zs.text(['নাম', 'Name'], 80),
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, ze('Username ৩-৩২ অক্ষর: ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, . _ -', 'Username: 3-32 characters, lowercase letters, digits, . _ -')).optional(),
+  password: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8, ze('Password কমপক্ষে ৮ অক্ষর', 'Password must be at least 8 characters')).max(100).optional()),
+  roleIds: z.array(z.coerce.number().int().positive()).min(1, ze('কমপক্ষে একটা role দিন', 'Select at least one role')),
   warehouseIds: z.array(z.coerce.number().int().positive()).default([]),
   active: z.boolean().default(true),
 });
-const roleSchema = z.object({ name: zs.text('Role-এর নাম', 60), description: zs.optText(300), permissions: z.array(z.string()).default([]) });
+const roleSchema = z.object({ name: zs.text(['Role-এর নাম', 'Role name'], 60), description: zs.optText(300), permissions: z.array(z.string()).default([]) });
 
 const presentUser = (u: User) => ({
   id: u.id, name: u.name, username: u.username, active: u.active, createdAt: u.createdAt,
@@ -39,7 +40,7 @@ export class AdminController {
   async createUser(@Body() body: any, @CurrentUser() me: AuthUser) {
     const b = parse(userSchema.required({ username: true, password: true }), body);
     return this.ds.transaction(async (em) => {
-      if (await em.findOne(User, { where: { username: b.username } })) throw new ConflictException('এই username আগে থেকেই আছে');
+      if (await em.findOne(User, { where: { username: b.username } })) throw new ConflictException(tr('এই username আগে থেকেই আছে', 'This username is already taken'));
       const { roles, warehouses } = await this.refs(em, b, me);
       const u = em.create(User, { name: b.name, username: b.username, passwordHash: await bcrypt.hash(b.password, 10), roles, warehouses, active: b.active });
       return presentUser(await em.save(u));
@@ -56,7 +57,7 @@ export class AdminController {
       const wasOwner = u.roles.some((r) => r.isOwner) && u.active;
       const staysOwner = roles.some((r) => r.isOwner) && b.active;
       if (wasOwner && !staysOwner) await this.assertAnotherOwner(em, id);
-      if (id === me.id && !b.active) throw new BadRequestException('নিজেকে বন্ধ করা যাবে না');
+      if (id === me.id && !b.active) throw new BadRequestException(tr('নিজেকে বন্ধ করা যাবে না', 'You cannot deactivate yourself'));
       Object.assign(u, { name: b.name, roles, warehouses, active: b.active });
       if (b.password) u.passwordHash = await bcrypt.hash(b.password, 10);
       await em.save(u);
@@ -84,7 +85,7 @@ export class AdminController {
   async createRole(@Body() body: any) {
     const b = parse(roleSchema, body);
     const repo = this.ds.getRepository(Role);
-    if (await repo.findOne({ where: { name: b.name } })) throw new ConflictException('এই নামে role আছে');
+    if (await repo.findOne({ where: { name: b.name } })) throw new ConflictException(tr('এই নামে role আছে', 'A role with this name already exists'));
     return repo.save(repo.create({ name: b.name, description: b.description ?? null, permissions: clean(b.permissions) }));
   }
 
@@ -94,8 +95,8 @@ export class AdminController {
     const repo = this.ds.getRepository(Role);
     const r = await repo.findOne({ where: { id } });
     if (!r) throw new NotFoundException();
-    if (r.isOwner) throw new BadRequestException('Owner role বদলানো যাবে না');
-    if (b.name !== r.name && (await repo.findOne({ where: { name: b.name } }))) throw new ConflictException('এই নামে role আছে');
+    if (r.isOwner) throw new BadRequestException(tr('Owner role বদলানো যাবে না', 'The Owner role cannot be changed'));
+    if (b.name !== r.name && (await repo.findOne({ where: { name: b.name } }))) throw new ConflictException(tr('এই নামে role আছে', 'A role with this name already exists'));
     Object.assign(r, { name: b.name, description: b.description ?? null, permissions: clean(b.permissions) });
     return repo.save(r);
   }
@@ -106,8 +107,9 @@ export class AdminController {
     const repo = this.ds.getRepository(Role);
     const r = await repo.findOne({ where: { id } });
     if (!r) throw new NotFoundException();
-    let name = `${r.name} (কপি)`, n = 2;
-    while (await repo.findOne({ where: { name } })) name = `${r.name} (কপি ${n++})`;
+    const copyWord = tr('কপি', 'copy');
+    let name = `${r.name} (${copyWord})`, n = 2;
+    while (await repo.findOne({ where: { name } })) name = `${r.name} (${copyWord} ${n++})`;
     return repo.save(repo.create({ name, description: r.description, permissions: r.isOwner ? ALL_PERMISSIONS : r.permissions }));
   }
 
@@ -115,9 +117,9 @@ export class AdminController {
   async deleteRole(@Param('id', ParseIntPipe) id: number) {
     const r = await this.ds.getRepository(Role).findOne({ where: { id } });
     if (!r) throw new NotFoundException();
-    if (r.isOwner) throw new BadRequestException('Owner role মোছা যাবে না');
+    if (r.isOwner) throw new BadRequestException(tr('Owner role মোছা যাবে না', 'The Owner role cannot be deleted'));
     const [{ n }] = await this.ds.query(`SELECT COUNT(*)::int AS n FROM user_roles WHERE "roleId" = $1`, [id]);
-    if (n) throw new ConflictException(`এই role-এ ${n} জন staff আছেন, আগে তাদের role বদলান`);
+    if (n) throw new ConflictException(tr(`এই role-এ ${n} জন staff আছেন, আগে তাদের role বদলান`, `${n} staff member(s) have this role. Change their role first.`));
     await this.ds.getRepository(Role).delete(id);
     return { ok: true };
   }
@@ -137,11 +139,11 @@ export class AdminController {
 
   private async refs(em: EntityManager, b: { roleIds: number[]; warehouseIds: number[] }, me: AuthUser) {
     const roles = await em.find(Role, { where: { id: In(b.roleIds) } });
-    if (roles.length !== new Set(b.roleIds).size) throw new BadRequestException('Role পাওয়া যায়নি');
+    if (roles.length !== new Set(b.roleIds).size) throw new BadRequestException(tr('Role পাওয়া যায়নি', 'Role not found'));
     // Owner role শুধু Owner-ই দিতে পারেন
-    if (roles.some((r) => r.isOwner) && !me.isOwner) throw new BadRequestException('Owner role শুধু Owner দিতে পারেন');
+    if (roles.some((r) => r.isOwner) && !me.isOwner) throw new BadRequestException(tr('Owner role শুধু Owner দিতে পারেন', 'Only an Owner can grant the Owner role'));
     const warehouses = b.warehouseIds.length ? await em.find(Warehouse, { where: { id: In(b.warehouseIds) } }) : [];
-    if (warehouses.length !== new Set(b.warehouseIds).size) throw new BadRequestException('গুদাম পাওয়া যায়নি');
+    if (warehouses.length !== new Set(b.warehouseIds).size) throw new BadRequestException(tr('গুদাম পাওয়া যায়নি', 'Warehouse not found'));
     return { roles, warehouses };
   }
 
@@ -150,7 +152,7 @@ export class AdminController {
     const [{ n }] = await em.query(
       `SELECT COUNT(DISTINCT u.id)::int AS n FROM "user" u JOIN user_roles ur ON ur."userId" = u.id JOIN role r ON r.id = ur."roleId"
        WHERE r."isOwner" AND u.active AND u.id <> $1`, [exceptUserId]);
-    if (!n) throw new BadRequestException('এটাই শেষ চালু Owner। আগে অন্য কাউকে Owner করুন।');
+    if (!n) throw new BadRequestException(tr('এটাই শেষ চালু Owner। আগে অন্য কাউকে Owner করুন।', 'This is the last active Owner. Make someone else an Owner first.'));
   }
 }
 

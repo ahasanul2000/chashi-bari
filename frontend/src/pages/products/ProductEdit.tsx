@@ -16,22 +16,25 @@ import { Badge, Button, Card, Input, Skeleton, Switch, Tip } from '@/components/
 import { useConfirm } from '@/components/ui/overlay';
 import { ComboField, FormSection, NumberInput, SelectField, SwitchField, TextField, TextareaField, applyServerError } from '@/components/form';
 import { Muted } from '@/components/common';
+import { t, zm, type Msg } from '@/i18n';
+import { C } from '@/i18n/common';
+import { P } from '@/i18n/stock';
 
-const num = (label: string, opt = false) => z.string().trim().refine((v) => (opt && v === '') || (v !== '' && !isNaN(Number(v)) && Number(v) >= 0), opt ? `${label} সঠিক সংখ্যা দিন` : `${label} দিন`);
+const num = (label: Msg, opt = false) => z.string().trim().refine((v) => (opt && v === '') || (v !== '' && !isNaN(Number(v)) && Number(v) >= 0), { error: () => t(opt ? P.validNumberX(t(label)) : P.enterX(t(label))) });
 
 const variantSchema = z.object({
   id: z.number().optional(),
   name: z.string().trim().max(80),
   sku: z.string().trim().max(40),
   barcode: z.string().trim().max(64),
-  sellPrice: num('বিক্রয় মূল্য'),
-  wholesalePrice: num('Wholesale দাম', true),
-  weightGrams: z.string().trim().refine((v) => v === '' || /^\d+$/.test(v), 'গ্রাম পূর্ণ সংখ্যায়'),
-  minStock: num('Minimum', true),
+  sellPrice: num(P.sellPrice),
+  wholesalePrice: num(P.wholesalePrice, true),
+  weightGrams: z.string().trim().refine((v) => v === '' || /^\d+$/.test(v), zm(P.gramsWhole)),
+  minStock: num(P.minimum, true),
   active: z.boolean(),
 });
 const schema = z.object({
-  name: z.string().trim().min(1, 'পণ্যের নাম দিন').max(150),
+  name: z.string().trim().min(1, zm(P.nameRequired)).max(150),
   code: z.string().trim().max(20),
   categoryId: z.string(),
   unitId: z.string(),
@@ -39,13 +42,13 @@ const schema = z.object({
   description: z.string().max(5000),
   notes: z.string().max(2000),
   active: z.boolean(),
-  variants: z.array(variantSchema).min(1, 'কমপক্ষে একটা size দিন'),
+  variants: z.array(variantSchema).min(1, zm(P.needOneSize)),
 }).superRefine((v, ctx) => {
-  if (v.variants.length > 1) v.variants.forEach((x, i) => { if (!x.name) ctx.addIssue({ code: 'custom', path: ['variants', i, 'name'], message: 'একাধিক size থাকলে নাম দিন' }); });
+  if (v.variants.length > 1) v.variants.forEach((x, i) => { if (!x.name) ctx.addIssue({ code: 'custom', path: ['variants', i, 'name'], message: t(P.sizeNameRequired) }); });
   const seen = new Map<string, number>();
   v.variants.forEach((x, i) => {
     const k = x.name.toLowerCase();
-    if (seen.has(k)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'name'], message: 'একই নাম দুইবার' });
+    if (seen.has(k)) ctx.addIssue({ code: 'custom', path: ['variants', i, 'name'], message: t(P.duplicateName) });
     seen.set(k, i);
   });
 });
@@ -96,15 +99,15 @@ export default function ProductEdit() {
     try {
       const saved = isNew ? await post<Product>('/products', body) : await put<Product>(`/products/${id}`, body);
       await invalidate('/products', '/stock', '/dashboard');
-      toast.success(isNew ? `${saved.code} — পণ্য যোগ হয়েছে` : 'পরিবর্তন সংরক্ষণ হয়েছে');
+      toast.success(isNew ? t(P.created(saved.code)) : t(P.saved));
       if (isNew) nav(`/products/${saved.id}`, { replace: true }); else form.reset(form.getValues());
     } catch (e) { applyServerError(form, e); }
   });
 
   const remove = async () => {
-    const ok = await confirm({ title: 'পণ্যটা মুছবেন?', description: 'stock বা কেনার হিসাব থাকলে মোছা যাবে না — তখন "বন্ধ" করে দিন।', tone: 'danger', confirmText: 'মুছুন' });
+    const ok = await confirm({ title: t(P.deleteTitle), description: t(P.deleteDesc), tone: 'danger', confirmText: t(C.delete) });
     if (!ok) return;
-    try { await del(`/products/${id}`); await invalidate('/products', '/dashboard'); toast.success('মুছে ফেলা হয়েছে'); nav('/products'); }
+    try { await del(`/products/${id}`); await invalidate('/products', '/dashboard'); toast.success(t(P.deleted)); nav('/products'); }
     catch (e) { applyServerError(form, e); }
   };
 
@@ -112,7 +115,7 @@ export default function ProductEdit() {
     const v = form.getValues(`variants.${i}`);
     const live = product?.variants.find((x) => x.id === v.id);
     if (live && (live.onHand !== 0)) {
-      const ok = await confirm({ title: 'এই size-এ stock আছে', description: `${qty(live.onHand)} stock আছে। সরালে size-টা বন্ধ হয়ে যাবে, হিসাব থেকে যাবে।`, confirmText: 'তবুও সরান', tone: 'danger' });
+      const ok = await confirm({ title: t(P.sizeHasStockTitle), description: t(P.sizeHasStockDesc(qty(live.onHand))), confirmText: t(P.removeAnyway), tone: 'danger' });
       if (!ok) return;
     }
     variants.remove(i);
@@ -124,39 +127,39 @@ export default function ProductEdit() {
 
   return (
     <form onSubmit={submit} noValidate>
-      <PageHeader back="/products" title={isNew ? 'নতুন পণ্য' : product?.name ?? ''}
-        badge={!isNew && product && <>{!product.active && <Badge>বন্ধ</Badge>}<Badge tone="outline" className="num">{product.code}</Badge></>}
+      <PageHeader back="/products" title={isNew ? t(P.newProduct) : product?.name ?? ''}
+        badge={!isNew && product && <>{!product.active && <Badge>{t(C.inactive)}</Badge>}<Badge tone="outline" className="num">{product.code}</Badge></>}
         actions={!readOnly && <>
-          {!isNew && can('products.delete') && <Button type="button" variant="ghost" className="text-destructive" onClick={remove}><Trash2 />মুছুন</Button>}
-          <Button type="submit" loading={form.formState.isSubmitting} disabled={!isNew && !form.formState.isDirty}><Save />সংরক্ষণ</Button>
+          {!isNew && can('products.delete') && <Button type="button" variant="ghost" className="text-destructive" onClick={remove}><Trash2 />{t(C.delete)}</Button>}
+          <Button type="submit" loading={form.formState.isSubmitting} disabled={!isNew && !form.formState.isDirty}><Save />{t(C.save)}</Button>
         </>} />
 
       <fieldset disabled={readOnly} className="space-y-6">
         <Card className="px-6 py-2">
-          <FormSection title="মূল তথ্য" description="পণ্যের নাম আর কোন দলে পড়ে। কোড না দিলে নিজে থেকে বসবে।">
+          <FormSection title={t(P.basicInfo)} description={t(P.basicInfoDesc)}>
             <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-              <TextField form={form} name="name" label="পণ্যের নাম" required placeholder="যেমন: খাঁটি গাওয়া ঘি" autoFocus={isNew} />
-              <TextField form={form} name="code" label="কোড" placeholder="অটো (P001)" inputClassName="uppercase num" />
+              <TextField form={form} name="name" label={t(P.productName)} required placeholder={t(P.productNamePh)} autoFocus={isNew} />
+              <TextField form={form} name="code" label={t(C.code)} placeholder={t(P.codeAuto)} inputClassName="uppercase num" />
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
-              <ComboField form={form} name="categoryId" label="Category" options={categories.options} placeholder="বাছুন" clearable />
-              <SelectField form={form} name="unitId" label="একক (unit)" options={units.options} placeholder="বাছুন" clearable />
+              <ComboField form={form} name="categoryId" label={t(C.category)} options={categories.options} placeholder={t(C.select)} clearable />
+              <SelectField form={form} name="unitId" label={t(P.unit)} options={units.options} placeholder={t(C.select)} clearable />
               {can('suppliers.view') && (
-                <ComboField form={form} name="supplierId" label="মূল supplier" clearable placeholder="বাছুন"
+                <ComboField form={form} name="supplierId" label={t(P.mainSupplier)} clearable placeholder={t(C.select)}
                   options={(suppliers.data?.rows ?? []).map((x) => ({ value: String(x.id), label: x.name, hint: x.code }))} />
               )}
             </div>
-            <TextareaField form={form} name="description" label="বিবরণ" placeholder="পণ্যের বিস্তারিত (ঐচ্ছিক)" />
+            <TextareaField form={form} name="description" label={t(P.descriptionLabel)} placeholder={t(P.descriptionPh)} />
           </FormSection>
 
-          <FormSection stacked title="Size / variant" description="একই পণ্যের আলাদা ওজন বা প্যাক — প্রতিটার নিজের দাম, SKU আর stock থাকে।">
+          <FormSection stacked title={t(P.variantsTitle)} description={t(P.variantsDesc)}>
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[56rem] text-sm">
                 <thead className="bg-muted/60 text-[13px] text-muted-foreground">
                   <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
-                    <th className="w-6" /><th className="min-w-48">Size-এর নাম</th><th className="w-32">SKU</th><th className="w-36">Barcode</th>
-                    <th className="w-28 !text-right">বিক্রয় মূল্য *</th><th className="w-28 !text-right">Wholesale</th>
-                    <th className="w-24 !text-right">ওজন (g)</th><th className="w-24 !text-right">Minimum</th><th className="w-14 text-center">চালু</th><th className="w-10" />
+                    <th className="w-6" /><th className="min-w-48">{t(P.sizeName)}</th><th className="w-32">SKU</th><th className="w-36">Barcode</th>
+                    <th className="w-28 !text-right">{t(P.sellPriceReq)}</th><th className="w-28 !text-right">Wholesale</th>
+                    <th className="w-24 !text-right">{t(P.weightG)}</th><th className="w-24 !text-right">{t(P.minimum)}</th><th className="w-14 text-center">{t(C.active)}</th><th className="w-10" />
                   </tr>
                 </thead>
                 <tbody>
@@ -167,20 +170,20 @@ export default function ProductEdit() {
                       <tr key={f.id} className="border-t align-top [&>td]:px-2 [&>td]:py-2">
                         <td className="pt-4 text-muted-foreground"><GripVertical className="size-4 opacity-40" /></td>
                         <td>
-                          <Input {...form.register(`variants.${i}.name`)} placeholder={variants.fields.length > 1 ? 'যেমন: ৫০০ গ্রাম' : 'একটাই হলে খালি রাখুন'} aria-invalid={!!ve?.name || undefined} />
+                          <Input {...form.register(`variants.${i}.name`)} placeholder={t(variants.fields.length > 1 ? P.sizeNamePhMany : P.sizeNamePhOne)} aria-invalid={!!ve?.name || undefined} />
                           {ve?.name && <p className="mt-1 text-xs text-destructive">{ve.name.message}</p>}
                           {lv && (
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                              <Tip content={lv.warehouses.length ? lv.warehouses.map((w) => `${w.name}: ${qty(w.onHand)}`).join(' · ') : 'কোনো গুদামে নেই'}>
-                                <span className="inline-flex items-center gap-1"><Warehouse className="size-3" />stock <b className={cn('num', lv.onHand <= 0 && 'text-destructive')}>{qty(lv.onHand)}</b></span>
+                              <Tip content={lv.warehouses.length ? lv.warehouses.map((w) => `${w.name}: ${qty(w.onHand)}`).join(' · ') : t(P.inNoWarehouse)}>
+                                <span className="inline-flex items-center gap-1"><Warehouse className="size-3" />{t(P.stockLabel)} <b className={cn('num', lv.onHand <= 0 && 'text-destructive')}>{qty(lv.onHand)}</b></span>
                               </Tip>
-                              {showCost && <span>গড় খরচ <b className="num">{money(lv.avgCost)}</b></span>}
-                              {showCost && lv.margin != null && (lv.avgCost ?? 0) > 0 && <span>লাভ <b className={cn('num', lv.margin < 0 ? 'text-destructive' : 'text-emerald-600')}>{Math.round(lv.margin * 100)}%</b></span>}
+                              {showCost && <span>{t(P.avgCost)} <b className="num">{money(lv.avgCost)}</b></span>}
+                              {showCost && lv.margin != null && (lv.avgCost ?? 0) > 0 && <span>{t(P.profit)} <b className={cn('num', lv.margin < 0 ? 'text-destructive' : 'text-emerald-600')}>{Math.round(lv.margin * 100)}%</b></span>}
                             </div>
                           )}
                         </td>
-                        <td><Input {...form.register(`variants.${i}.sku`)} placeholder="অটো" className="num uppercase" aria-invalid={!!ve?.sku || undefined} />{ve?.sku && <p className="mt-1 text-xs text-destructive">{ve.sku.message}</p>}</td>
-                        <td><Input {...form.register(`variants.${i}.barcode`)} placeholder="scan করুন" className="num" aria-invalid={!!ve?.barcode || undefined} />{ve?.barcode && <p className="mt-1 text-xs text-destructive">{ve.barcode.message}</p>}</td>
+                        <td><Input {...form.register(`variants.${i}.sku`)} placeholder={t(P.auto)} className="num uppercase" aria-invalid={!!ve?.sku || undefined} />{ve?.sku && <p className="mt-1 text-xs text-destructive">{ve.sku.message}</p>}</td>
+                        <td><Input {...form.register(`variants.${i}.barcode`)} placeholder={t(P.scanPh)} className="num" aria-invalid={!!ve?.barcode || undefined} />{ve?.barcode && <p className="mt-1 text-xs text-destructive">{ve.barcode.message}</p>}</td>
                         {(['sellPrice', 'wholesalePrice', 'weightGrams', 'minStock'] as const).map((k) => (
                           <td key={k}>
                             <Controller control={form.control} name={`variants.${i}.${k}`} render={({ field }) => (
@@ -190,11 +193,11 @@ export default function ProductEdit() {
                           </td>
                         ))}
                         <td className="pt-4 text-center">
-                          <Controller control={form.control} name={`variants.${i}.active`} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="চালু" />} />
+                          <Controller control={form.control} name={`variants.${i}.active`} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} aria-label={t(C.active)} />} />
                         </td>
                         <td className="pt-2.5">
                           {variants.fields.length > 1 && !readOnly && (
-                            <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeVariant(i)} aria-label="সরান"><Trash2 className="text-muted-foreground" /></Button>
+                            <Button type="button" variant="ghost" size="icon-sm" onClick={() => removeVariant(i)} aria-label={t(C.remove)}><Trash2 className="text-muted-foreground" /></Button>
                           )}
                         </td>
                       </tr>
@@ -206,21 +209,21 @@ export default function ProductEdit() {
             {err.variants?.root && <p className="text-xs text-destructive">{err.variants.root.message}</p>}
             {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => variants.append(emptyVariant())}><Plus />আরেকটা size</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => variants.append(emptyVariant())}><Plus />{t(P.addSize)}</Button>
                 {variants.fields.length > 0 && (
                   <Button type="button" variant="ghost" size="sm" onClick={() => {
                     const last = form.getValues(`variants.${variants.fields.length - 1}`);
                     variants.append({ ...last, id: undefined, name: '', sku: '', barcode: '' });
-                  }}><Copy />শেষেরটা কপি</Button>
+                  }}><Copy />{t(P.copyLast)}</Button>
                 )}
               </div>
             )}
-            <Muted>Minimum: stock এর নিচে নামলে "কম stock" হিসেবে দেখাবে।</Muted>
+            <Muted>{t(P.minimumHint)}</Muted>
           </FormSection>
 
-          <FormSection title="অন্যান্য">
-            <TextareaField form={form} name="notes" label="ভেতরের নোট" placeholder="শুধু staff দেখবে" rows={2} />
-            <SwitchField form={form} name="active" label="পণ্য চালু আছে" hint="বন্ধ করলে নতুন কেনা/বিক্রিতে দেখাবে না, পুরনো হিসাব থাকবে" />
+          <FormSection title={t(P.other)}>
+            <TextareaField form={form} name="notes" label={t(P.internalNote)} placeholder={t(P.internalNotePh)} rows={2} />
+            <SwitchField form={form} name="active" label={t(P.productActive)} hint={t(P.productActiveHint)} />
           </FormSection>
         </Card>
       </fieldset>

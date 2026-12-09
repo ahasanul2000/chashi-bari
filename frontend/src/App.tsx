@@ -4,6 +4,8 @@ import { Loader2 } from 'lucide-react';
 import { useAuth } from './lib/auth';
 import { AppLayout, NoAccess, RequirePerm, useHomePath } from './components/layout';
 import Login from './pages/Login';
+import { t } from './i18n';
+import { C } from './i18n/common';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Products = lazy(() => import('./pages/products/Products'));
@@ -69,7 +71,7 @@ export default function App() {
         <Route path="roles" element={<Guard any={['roles.manage']}><Roles /></Guard>} />
         <Route path="audit" element={<Guard any={['audit.view']}><Audit /></Guard>} />
         <Route path="no-access" element={<NoAccess />} />
-        <Route path="*" element={<div className="py-24 text-center"><h2 className="text-lg font-semibold">পাতাটা পাওয়া যায়নি</h2></div>} />
+        <Route path="*" element={<div className="py-24 text-center"><h2 className="text-lg font-semibold">{t(C.notFound)}</h2></div>} />
       </Route>
     </Routes>
   );

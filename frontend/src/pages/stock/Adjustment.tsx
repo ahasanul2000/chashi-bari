@@ -14,15 +14,18 @@ import { Button, Card } from '@/components/ui/core';
 import { DateField, NumberInput, SelectField, TextareaField, applyServerError, Field } from '@/components/form';
 import { VariantPicker } from '@/components/variant-picker';
 import { LineError, LinesTable, lineFromHit, useLines } from '@/components/doc-lines';
+import { t, zm, type Msg } from '@/i18n';
+import { C } from '@/i18n/common';
+import { S } from '@/i18n/stock';
 
 type Kind = 'adjust' | 'wastage' | 'opening';
-const KINDS: { value: Kind; label: string; desc: string; icon: typeof Scale; needsCost?: boolean }[] = [
-  { value: 'adjust', label: 'গণনা মিলানো', desc: 'হাতে গুনে যা পেলেন তা লিখুন — পার্থক্য নিজে থেকে হিসাব হবে', icon: Scale },
-  { value: 'wastage', label: 'নষ্ট / হারানো', desc: 'মেয়াদ শেষ, ভেঙে যাওয়া, হারানো মাল বাদ দিন', icon: Ban },
-  { value: 'opening', label: 'শুরুর stock', desc: 'সিস্টেম চালুর সময় আগে থেকে থাকা মাল, ক্রয় মূল্য সহ', icon: PackagePlus, needsCost: true },
+const KINDS: { value: Kind; label: Msg; desc: Msg; icon: typeof Scale; needsCost?: boolean }[] = [
+  { value: 'adjust', label: S.kindAdjust, desc: S.kindAdjustDesc, icon: Scale },
+  { value: 'wastage', label: S.kindWastage, desc: S.kindWastageDesc, icon: Ban },
+  { value: 'opening', label: S.kindOpening, desc: S.kindOpeningDesc, icon: PackagePlus, needsCost: true },
 ];
 
-const schema = z.object({ warehouseId: z.string().min(1, 'গুদাম বাছুন'), date: z.string().min(1, 'তারিখ দিন'), note: z.string().max(1000) });
+const schema = z.object({ warehouseId: z.string().min(1, zm(S.selectWarehouse)), date: z.string().min(1, zm(S.enterDate)), note: z.string().max(1000) });
 
 export default function Adjustment() {
   const nav = useNavigate();
@@ -42,18 +45,18 @@ export default function Adjustment() {
     const errs: Record<string, { quantity?: string; price?: string }> = {};
     const lines = L.lines.map((l) => {
       let quantity: number | null = null;
-      if (l.quantity === '') errs[l.key] = { quantity: kind === 'adjust' ? 'গণনার পরিমাণ দিন' : 'পরিমাণ দিন' };
+      if (l.quantity === '') errs[l.key] = { quantity: t(kind === 'adjust' ? S.enterCount : C.enterQty) };
       else if (kind === 'adjust') quantity = diff(l);
-      else if (Number(l.quantity) <= 0) errs[l.key] = { quantity: '০-এর বেশি দিন' };
+      else if (Number(l.quantity) <= 0) errs[l.key] = { quantity: t(S.moreThanZero) };
       else quantity = Number(l.quantity);
-      if (kind === 'opening' && l.price === '') errs[l.key] = { ...errs[l.key], price: 'ক্রয় মূল্য দিন' };
+      if (kind === 'opening' && l.price === '') errs[l.key] = { ...errs[l.key], price: t(S.enterCost) };
       return { l, quantity };
     });
     L.setErrors(errs);
-    if (!L.lines.length) return toast.error('কমপক্ষে একটা পণ্য দিন');
+    if (!L.lines.length) return toast.error(t(C.needOneLine));
     if (Object.keys(errs).length) return;
     const send = lines.filter((x) => x.quantity !== 0);
-    if (!send.length) return toast.info('গণনা আর stock একই — কিছু বদলানোর নেই');
+    if (!send.length) return toast.info(t(S.countSame));
 
     try {
       const r = await post<{ code: string }>('/stock/adjustments', {
@@ -61,7 +64,7 @@ export default function Adjustment() {
         lines: send.map(({ l, quantity }) => ({ variantId: l.variantId, quantity, unitCost: l.price === '' ? null : Number(l.price) })),
       });
       await invalidate('/stock', '/products', '/dashboard');
-      toast.success(`${r.code} — stock হালনাগাদ হয়েছে`);
+      toast.success(t(S.stockUpdated(r.code)));
       nav('/stock?tab=movements');
     } catch (e) {
       // সারির ভুল: lines-এ শুধু পাঠানো সারি ছিল, তাই index মিলিয়ে নিতে হয়
@@ -76,54 +79,54 @@ export default function Adjustment() {
 
   return (
     <form onSubmit={submit} noValidate>
-      <PageHeader back="/stock" title="stock ঠিক করুন" description="গণনা মিলানো, নষ্ট মাল বাদ দেওয়া বা শুরুর stock বসানো"
-        actions={<Button type="submit" loading={form.formState.isSubmitting}><Save />সংরক্ষণ</Button>} />
+      <PageHeader back="/stock" title={t(S.adjustStock)} description={t(S.adjustDesc)}
+        actions={<Button type="submit" loading={form.formState.isSubmitting}><Save />{t(C.save)}</Button>} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {KINDS.filter((x) => !x.needsCost || canCost).map((x) => (
           <button key={x.value} type="button" onClick={() => { setKind(x.value); L.setErrors({}); }}
             className={cn('flex gap-3 rounded-xl border bg-card p-4 text-left transition', kind === x.value ? 'border-primary ring-2 ring-primary/20' : 'hover:border-primary/40')}>
             <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', kind === x.value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}><x.icon className="size-4" /></span>
-            <span><span className="block font-medium">{x.label}</span><span className="mt-0.5 block text-xs text-muted-foreground">{x.desc}</span></span>
+            <span><span className="block font-medium">{t(x.label)}</span><span className="mt-0.5 block text-xs text-muted-foreground">{t(x.desc)}</span></span>
           </button>
         ))}
       </div>
 
       <Card className="mt-5 space-y-5 p-5">
         <div className="grid gap-4 sm:grid-cols-3">
-          <SelectField form={form} name="warehouseId" label="গুদাম" required options={wh.options} disabled={L.lines.length > 0}
-            hint={L.lines.length > 0 ? 'পণ্য সরালে গুদাম বদলাতে পারবেন' : undefined} />
+          <SelectField form={form} name="warehouseId" label={t(C.warehouse)} required options={wh.options} disabled={L.lines.length > 0}
+            hint={L.lines.length > 0 ? t(S.removeToChangeWarehouse) : undefined} />
           <DateField form={form} name="date" required />
         </div>
 
-        <Field label="পণ্য যোগ করুন">
+        <Field label={t(C.addProducts)}>
           <VariantPicker warehouseId={warehouseId} showCost={canCost} autoFocus onPick={(h) => L.add(lineFromHit(h, kind === 'opening' && h.avgCost ? String(h.avgCost) : ''))} />
         </Field>
 
         <LinesTable lines={L.lines} onRemove={L.remove} columns={[
-          { header: 'এখন আছে', align: 'right', className: 'w-24', cell: (l) => <span className="pt-1.5 inline-block text-muted-foreground">{qty(l.onHand)}</span> },
+          { header: t(S.onHandNow), align: 'right', className: 'w-24', cell: (l) => <span className="pt-1.5 inline-block text-muted-foreground">{qty(l.onHand)}</span> },
           {
-            header: kind === 'adjust' ? 'গণনায় পাওয়া' : kind === 'wastage' ? 'নষ্টের পরিমাণ' : 'পরিমাণ', align: 'right', className: 'w-36',
+            header: t(kind === 'adjust' ? S.counted : kind === 'wastage' ? S.wastageQty : C.quantity), align: 'right', className: 'w-36',
             cell: (l) => <><NumberInput id={`qty-${l.key}`} value={l.quantity} onChange={(v) => L.update(l.key, { quantity: v })} invalid={!!L.errors[l.key]?.quantity} suffix={l.unit ?? undefined} /><LineError msg={L.errors[l.key]?.quantity} /></>,
           },
           ...(kind === 'adjust' ? [{
-            header: 'পার্থক্য', align: 'right' as const, className: 'w-24',
+            header: t(S.difference), align: 'right' as const, className: 'w-24',
             cell: (l: typeof L.lines[number]) => { const d = diff(l); return <span className={cn('inline-block pt-1.5 font-semibold', d == null || d === 0 ? 'text-muted-foreground' : d > 0 ? 'text-emerald-600' : 'text-destructive')}>{d == null ? '—' : d > 0 ? `+${qty(d)}` : qty(d)}</span>; },
           }] : []),
           ...(kind === 'wastage' ? [{
-            header: 'থাকবে', align: 'right' as const, className: 'w-24',
+            header: t(S.remaining), align: 'right' as const, className: 'w-24',
             cell: (l: typeof L.lines[number]) => { const left = l.onHand - (Number(l.quantity) || 0); return <span className={cn('inline-block pt-1.5', left < 0 && 'text-destructive')}>{qty(left)}</span>; },
           }] : []),
           ...(kind === 'opening' ? [{
-            header: 'একক ক্রয় মূল্য', align: 'right' as const, className: 'w-36',
+            header: t(S.unitPurchaseCost), align: 'right' as const, className: 'w-36',
             cell: (l: typeof L.lines[number]) => <><NumberInput value={l.price} prefix="৳" onChange={(v) => L.update(l.key, { price: v })} invalid={!!L.errors[l.key]?.price} /><LineError msg={L.errors[l.key]?.price} /></>,
           }] : []),
         ]} footer={totalCost != null && L.lines.length > 0 ? (
-          <tfoot><tr className="border-t bg-muted/40"><td colSpan={4} className="px-3 py-2 text-right text-muted-foreground">মোট মূল্য</td><td className="num px-2 py-2 text-right font-semibold">{money(totalCost)}</td><td /></tr></tfoot>
+          <tfoot><tr className="border-t bg-muted/40"><td colSpan={4} className="px-3 py-2 text-right text-muted-foreground">{t(S.totalValue)}</td><td className="num px-2 py-2 text-right font-semibold">{money(totalCost)}</td><td /></tr></tfoot>
         ) : undefined} />
 
-        <TextareaField form={form} name="note" label="কারণ / নোট" placeholder={kind === 'wastage' ? 'যেমন: মেয়াদ শেষ, বোতল ভাঙা' : 'ঐচ্ছিক'} rows={2} />
-        <p className="text-xs text-muted-foreground">{k.desc}।</p>
+        <TextareaField form={form} name="note" label={t(S.reasonNote)} placeholder={t(kind === 'wastage' ? S.wastagePh : C.optional)} rows={2} />
+        <p className="text-xs text-muted-foreground">{t(k.desc)}</p>
       </Card>
     </form>
   );

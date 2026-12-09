@@ -6,9 +6,10 @@ import { ListQuery, like, paginate } from '../common/pagination';
 import { nextSimpleCode } from '../common/sequence';
 import { normalizePhone, parse, zs } from '../common/validation';
 import { Customer, Lookup } from '../entities';
+import { tr, ze } from '../common/i18n';
 
 const schema = z.object({
-  name: zs.text('Customer-এর নাম', 120), phone: zs.optPhone(), district: zs.optText(60), address: zs.optText(1000),
+  name: zs.text(['Customer-এর নাম', 'Customer name'], 120), phone: zs.optPhone(), district: zs.optText(60), address: zs.optText(1000),
   sourceId: zs.optId(), customerTypeId: zs.optId(), blacklisted: z.boolean().default(false), notes: zs.optText(2000),
 });
 
@@ -60,7 +61,7 @@ export class CustomersController {
   async create(@Body() body: any, @CurrentUser() u: AuthUser) {
     const b = parse(schema, body);
     return this.ds.transaction(async (em) => {
-      if (b.phone && (await em.findOne(Customer, { where: { phone: b.phone } }))) throw new ConflictException('এই ফোন নম্বরে customer আগে থেকেই আছে');
+      if (b.phone && (await em.findOne(Customer, { where: { phone: b.phone } }))) throw new ConflictException(tr('এই ফোন নম্বরে customer আগে থেকেই আছে', 'A customer with this phone number already exists'));
       let code: string;
       do code = await nextSimpleCode(em, 'C', 4); while (await em.findOne(Customer, { where: { code } }));
       const c = em.create(Customer, { code, name: b.name, phone: b.phone ?? null, district: b.district ?? null, address: b.address ?? null, blacklisted: b.blacklisted, notes: b.notes ?? null, ...(await refs(em, b)) });
@@ -76,7 +77,7 @@ export class CustomersController {
       const b = parse(schema, body);
       // যার ফোন দেখার অনুমতি নেই, সে লুকানো মান পাঠালে আগেরটাই থাকবে
       if (!can(u, 'customers.contact')) { b.phone = c.phone; b.address = c.address; }
-      if (b.phone && b.phone !== c.phone && (await em.findOne(Customer, { where: { phone: b.phone } }))) throw new ConflictException('এই ফোন নম্বরে customer আগে থেকেই আছে');
+      if (b.phone && b.phone !== c.phone && (await em.findOne(Customer, { where: { phone: b.phone } }))) throw new ConflictException(tr('এই ফোন নম্বরে customer আগে থেকেই আছে', 'A customer with this phone number already exists'));
       Object.assign(c, { name: b.name, phone: b.phone ?? null, district: b.district ?? null, address: b.address ?? null, blacklisted: b.blacklisted, notes: b.notes ?? null, ...(await refs(em, b)) });
       return present(await em.save(c), u);
     });
@@ -94,7 +95,7 @@ async function refs(em: EntityManager, b: { sourceId?: number | null; customerTy
   const lk = async (id: number | null | undefined, type: string) => {
     if (!id) return null;
     const l = await em.findOne(Lookup, { where: { id, type } });
-    if (!l) throw new BadRequestException('তালিকার মান পাওয়া যায়নি');
+    if (!l) throw new BadRequestException(tr('তালিকার মান পাওয়া যায়নি', 'List value not found'));
     return l;
   };
   return { source: await lk(b.sourceId, 'order_source'), customerType: await lk(b.customerTypeId, 'customer_type') };

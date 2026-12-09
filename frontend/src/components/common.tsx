@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { cn, money, qty } from '@/lib/utils';
 import { Badge, Card, Skeleton } from './ui/core';
+import { t, type Msg } from '@/i18n';
+import { C } from '@/i18n/common';
 
 export function StatCard({ label, value, icon: Icon, hint, tone = 'default', loading, to }: {
   label: ReactNode; value: ReactNode; icon?: LucideIcon; hint?: ReactNode; tone?: 'default' | 'warn' | 'danger' | 'info'; loading?: boolean; to?: string;
@@ -23,14 +25,14 @@ export function StatCard({ label, value, icon: Icon, hint, tone = 'default', loa
   return to ? <Link to={to} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">{body}</Link> : body;
 }
 
-const DOC_STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 'red' | 'blue' | 'neutral' }> = {
-  received: { label: 'গ্রহণ হয়েছে', tone: 'green' },
-  in_transit: { label: 'পথে আছে', tone: 'amber' },
-  cancelled: { label: 'বাতিল', tone: 'red' },
+const DOC_STATUS: Record<string, { label: Msg; tone: 'green' | 'amber' | 'red' | 'blue' | 'neutral' }> = {
+  received: { label: C.received, tone: 'green' },
+  in_transit: { label: C.inTransit, tone: 'amber' },
+  cancelled: { label: C.cancelled, tone: 'red' },
 };
 export function DocStatus({ status }: { status: string }) {
-  const s = DOC_STATUS[status] ?? { label: status, tone: 'neutral' as const };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
+  const s = DOC_STATUS[status];
+  return <Badge tone={s?.tone ?? 'neutral'}>{s ? t(s.label) : status}</Badge>;
 }
 
 export function StockBadge({ status, onHand, unit }: { status: 'ok' | 'low' | 'out'; onHand: number; unit?: string | null }) {
@@ -42,14 +44,14 @@ export function stockStatus(onHand: number, minStock: number): 'ok' | 'low' | 'o
   return onHand <= 0 ? 'out' : onHand <= minStock ? 'low' : 'ok';
 }
 
-export const MOVEMENT_LABEL: Record<string, { label: string; tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'neutral' }> = {
-  opening: { label: 'শুরুর stock', tone: 'blue' },
-  purchase: { label: 'কেনা', tone: 'green' },
-  purchase_cancel: { label: 'কেনা বাতিল', tone: 'red' },
-  wastage: { label: 'নষ্ট', tone: 'red' },
-  adjust: { label: 'সমন্বয়', tone: 'violet' },
-  transfer_out: { label: 'গুদাম থেকে গেল', tone: 'amber' },
-  transfer_in: { label: 'গুদামে এল', tone: 'blue' },
+export const MOVEMENT_LABEL: Record<string, { label: Msg; tone: 'green' | 'amber' | 'red' | 'blue' | 'violet' | 'neutral' }> = {
+  opening: { label: C.mvOpening, tone: 'blue' },
+  purchase: { label: C.mvPurchase, tone: 'green' },
+  purchase_cancel: { label: C.mvPurchaseCancel, tone: 'red' },
+  wastage: { label: C.mvWastage, tone: 'red' },
+  adjust: { label: C.mvAdjust, tone: 'violet' },
+  transfer_out: { label: C.mvTransferOut, tone: 'amber' },
+  transfer_in: { label: C.mvTransferIn, tone: 'blue' },
 };
 
 /** বিস্তারিত দেখার জন্য label–value তালিকা */

@@ -7,18 +7,19 @@ import { nextDocCode } from '../../common/sequence';
 import { parse, round3, zs } from '../../common/validation';
 import { MOVEMENT_TYPES, Warehouse } from '../../entities';
 import { StockService } from './stock.service';
+import { tr, ze } from '../../common/i18n';
 
 const adjustSchema = z.object({
   /** opening: শুরুর stock (দাম সহ) · wastage: নষ্ট · adjust: গণনার পর ঠিক করা (±) */
   type: z.enum(['opening', 'wastage', 'adjust']),
-  warehouseId: zs.id('গুদাম'),
+  warehouseId: zs.id(['গুদাম', 'Warehouse']),
   date: zs.pastDate(),
   note: zs.optText(1000),
   lines: z.array(z.object({
-    variantId: zs.id('পণ্য'),
-    quantity: z.coerce.number({ error: 'পরিমাণ দিন' }).refine((n) => n !== 0 && Math.abs(n) < 1e9, 'পরিমাণ ০ হতে পারে না'),
-    unitCost: zs.optMoney('ক্রয় মূল্য'),
-  })).min(1, 'কমপক্ষে একটা পণ্য দিন').max(200),
+    variantId: zs.id(['পণ্য', 'Product']),
+    quantity: z.coerce.number(ze('পরিমাণ দিন', 'Quantity is required')).refine((n) => n !== 0 && Math.abs(n) < 1e9, ze('পরিমাণ ০ হতে পারে না', 'Quantity cannot be 0')),
+    unitCost: zs.optMoney(['ক্রয় মূল্য', 'Cost price']),
+  })).min(1, ze('কমপক্ষে একটা পণ্য দিন', 'Add at least one product')).max(200),
 });
 
 @Controller('stock')
@@ -95,14 +96,14 @@ export class StockController {
   async adjust(@Body() body: any, @CurrentUser() u: AuthUser) {
     const b = parse(adjustSchema, body);
     assertWarehouse(u, b.warehouseId);
-    if (b.type === 'wastage' && b.lines.some((l) => l.quantity < 0)) throw new BadRequestException('নষ্টের পরিমাণ ধনাত্মক দিন');
-    if (b.type === 'opening' && b.lines.some((l) => l.quantity < 0)) throw new BadRequestException('শুরুর stock ধনাত্মক দিন');
-    if (b.type === 'opening' && b.lines.some((l) => l.unitCost == null)) throw new BadRequestException('শুরুর stock-এ ক্রয় মূল্য দিন');
+    if (b.type === 'wastage' && b.lines.some((l) => l.quantity < 0)) throw new BadRequestException(tr('নষ্টের পরিমাণ ধনাত্মক দিন', 'Wastage quantity must be positive'));
+    if (b.type === 'opening' && b.lines.some((l) => l.quantity < 0)) throw new BadRequestException(tr('শুরুর stock ধনাত্মক দিন', 'Opening stock must be positive'));
+    if (b.type === 'opening' && b.lines.some((l) => l.unitCost == null)) throw new BadRequestException(tr('শুরুর stock-এ ক্রয় মূল্য দিন', 'Enter the cost price for opening stock'));
     if ((b.type === 'opening' || (b.type === 'adjust' && b.lines.some((l) => l.unitCost != null))) && !can(u, 'products.cost'))
-      throw new BadRequestException('ক্রয় মূল্য দেওয়ার অনুমতি নেই');
+      throw new BadRequestException(tr('ক্রয় মূল্য দেওয়ার অনুমতি নেই', 'You do not have permission to set cost prices'));
     return this.ds.transaction(async (em) => {
       const w = await em.findOne(Warehouse, { where: { id: b.warehouseId, active: true } });
-      if (!w) throw new BadRequestException('গুদাম পাওয়া যায়নি');
+      if (!w) throw new BadRequestException(tr('গুদাম পাওয়া যায়নি', 'Warehouse not found'));
       const prefix = { opening: 'OS', wastage: 'WS', adjust: 'ADJ' }[b.type];
       const code = await nextDocCode(em, prefix, b.date);
       await this.stock.moveMany(em, b.lines.map((l) => ({

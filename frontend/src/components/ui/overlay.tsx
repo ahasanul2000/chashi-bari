@@ -3,6 +3,8 @@ import { Dialog as D, DropdownMenu as DM, Popover as P, Select as S, Tabs as T }
 import { AlertTriangle, Check, ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, Label, Textarea, inputBase } from './core';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 /* ───────── Dialog ───────── */
 const overlayCls = 'fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] data-[state=open]:animate-[fade_150ms] data-[state=closed]:animate-out';
@@ -25,7 +27,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <D.Title className="text-base font-semibold leading-tight">{title}</D.Title>
               {description ? <D.Description className="mt-1 text-[13px] text-muted-foreground">{description}</D.Description> : <D.Description className="sr-only">{String(title)}</D.Description>}
             </div>
-            <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2 -mt-1" aria-label="বন্ধ"><X /></Button></D.Close>
+            <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2 -mt-1" aria-label={t(C.close)}><X /></Button></D.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
           {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-5 py-3 rounded-b-xl">{footer}</div>}
@@ -49,7 +51,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
               <D.Title className="text-base font-semibold leading-tight">{title}</D.Title>
               {description ? <D.Description asChild><div className="mt-1 text-[13px] text-muted-foreground">{description}</div></D.Description> : <D.Description className="sr-only">{String(title)}</D.Description>}
             </div>
-            <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2" aria-label="বন্ধ"><X /></Button></D.Close>
+            <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2" aria-label={t(C.close)}><X /></Button></D.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
           {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-5 py-3">{footer}</div>}
@@ -105,14 +107,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     <Label htmlFor="confirm-reason">{opts.reason.label} <span className="text-destructive">*</span></Label>
                     <Textarea id="confirm-reason" autoFocus value={reason} placeholder={opts.reason.placeholder} aria-invalid={touched && !reason.trim()}
                       onChange={(e) => setReason(e.target.value)} className="min-h-16" />
-                    {touched && !reason.trim() && <p className="text-xs text-destructive">{opts.reason.label} লিখুন</p>}
+                    {touched && !reason.trim() && <p className="text-xs text-destructive">{t(C.writeX(opts.reason.label))}</p>}
                   </div>
                 )}
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" onClick={() => close(false)}>থাক</Button>
-              <Button variant={danger ? 'destructive' : 'default'} onClick={ok}>{opts?.confirmText ?? 'হ্যাঁ, নিশ্চিত'}</Button>
+              <Button variant="outline" onClick={() => close(false)}>{t(C.keep)}</Button>
+              <Button variant={danger ? 'destructive' : 'default'} onClick={ok}>{opts?.confirmText ?? t(C.confirm)}</Button>
             </div>
           </D.Content>
         </D.Portal>
@@ -165,11 +167,12 @@ export function PopoverContent({ className, align = 'start', ...p }: React.Compo
 
 /* ───────── Select ───────── */
 export interface Option { value: string; label: ReactNode; hint?: ReactNode; disabled?: boolean }
-export function Select({ value, onChange, options, placeholder = 'বাছুন', className, disabled, invalid, id, clearable, size = 'default' }: {
+export function Select({ value, onChange, options, placeholder: ph, className, disabled, invalid, id, clearable, size = 'default' }: {
   value: string | undefined | null; onChange: (v: string) => void; options: Option[]; placeholder?: string; className?: string;
   disabled?: boolean; invalid?: boolean; id?: string; clearable?: boolean; size?: 'default' | 'sm';
 }) {
   const NONE = '__none__';
+  const placeholder = ph ?? t(C.select);
   return (
     <S.Root value={value ? String(value) : clearable ? NONE : undefined} onValueChange={(v) => onChange(v === NONE ? '' : v)} disabled={disabled}>
       <S.Trigger id={id} aria-invalid={invalid || undefined}
@@ -186,7 +189,7 @@ export function Select({ value, onChange, options, placeholder = 'বাছু�
                 {o.label}{o.hint && <span className="ml-2 text-xs text-muted-foreground">{o.hint}</span>}
               </SelectItem>
             ))}
-            {!options.length && <div className="px-2 py-3 text-center text-sm text-muted-foreground">কিছু নেই</div>}
+            {!options.length && <div className="px-2 py-3 text-center text-sm text-muted-foreground">{t(C.empty)}</div>}
           </S.Viewport>
         </S.Content>
       </S.Portal>

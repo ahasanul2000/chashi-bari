@@ -7,12 +7,14 @@ import BusinessSettings from './Business';
 import ListsSettings from './Lists';
 import WarehousesSettings from './Warehouses';
 import CouriersSettings from './Couriers';
+import { t, t as tr } from '@/i18n';
+import { ST } from '@/i18n/admin';
 
 const TABS = [
-  { key: 'business', label: 'ব্যবসা ও Invoice', icon: Building2, perm: 'settings.business', el: BusinessSettings, desc: 'নাম, ঠিকানা, logo, invoice-এর ধরন' },
-  { key: 'lists', label: 'তালিকা', icon: List, perm: 'settings.lists', el: ListsSettings, desc: 'Category, unit, payment-এর মাধ্যম…' },
-  { key: 'warehouses', label: 'গুদাম', icon: Warehouse, perm: 'warehouses.manage', el: WarehousesSettings, desc: 'গুদাম ও দোকানের তালিকা' },
-  { key: 'couriers', label: 'Courier account', icon: Truck, perm: 'couriers.manage', el: CouriersSettings, desc: 'Steadfast, Pathao, RedX…' },
+  { key: 'business', label: ST.tabBusiness, icon: Building2, perm: 'settings.business', el: BusinessSettings, desc: ST.tabBusinessDesc },
+  { key: 'lists', label: ST.tabLists, icon: List, perm: 'settings.lists', el: ListsSettings, desc: ST.tabListsDesc },
+  { key: 'warehouses', label: ST.tabWarehouses, icon: Warehouse, perm: 'warehouses.manage', el: WarehousesSettings, desc: ST.tabWarehousesDesc },
+  { key: 'couriers', label: ST.tabCouriers, icon: Truck, perm: 'couriers.manage', el: CouriersSettings, desc: ST.tabCouriersDesc },
 ];
 
 export default function Settings() {
@@ -23,7 +25,7 @@ export default function Settings() {
   const El = active?.el;
   return (
     <>
-      <PageHeader title="Settings" description="ব্যবসা নিজের মত সাজান — সব তালিকা ও account এখান থেকে" />
+      <PageHeader title={t(ST.title)} description={t(ST.description)} />
       <div className="grid gap-6 lg:grid-cols-[15rem_1fr]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col">
           {tabs.map((t) => (
@@ -31,8 +33,8 @@ export default function Settings() {
               className={cn('flex shrink-0 items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors', t.key === active.key ? 'bg-card shadow-xs ring-1 ring-border' : 'hover:bg-muted')}>
               <t.icon className={cn('mt-0.5 size-4 shrink-0', t.key === active.key ? 'text-primary' : 'text-muted-foreground')} />
               <span>
-                <span className="block text-sm font-medium">{t.label}</span>
-                <span className="hidden text-xs text-muted-foreground lg:block">{t.desc}</span>
+                <span className="block text-sm font-medium">{tr(t.label)}</span>
+                <span className="hidden text-xs text-muted-foreground lg:block">{tr(t.desc)}</span>
               </span>
             </button>
           ))}

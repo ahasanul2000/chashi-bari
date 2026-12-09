@@ -8,6 +8,8 @@ import { cn, downloadCsv } from '@/lib/utils';
 import { Button, Checkbox, Input, Skeleton } from './ui/core';
 import { Menu, MenuCheckItem, MenuContent, MenuLabel, MenuTrigger, Select } from './ui/overlay';
 import { useDebounced } from './ui/combobox';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 export interface Column<T> {
   id: string;
@@ -126,7 +128,7 @@ function useColumnVisibility(storageKey: string | undefined, columns: Column<any
 }
 
 /* ───────── Toolbar ───────── */
-export function TableToolbar({ state, searchPlaceholder = 'খুঁজুন…', filters, actions, search = true }: {
+export function TableToolbar({ state, searchPlaceholder, filters, actions, search = true }: {
   state: ListState; searchPlaceholder?: string; filters?: ReactNode; actions?: ReactNode; search?: boolean;
 }) {
   return (
@@ -134,9 +136,9 @@ export function TableToolbar({ state, searchPlaceholder = 'খুঁজুন…
       {search && (
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={state.q} onChange={(e) => state.setQ(e.target.value)} placeholder={searchPlaceholder} className="pl-9 pr-8" />
+          <Input value={state.q} onChange={(e) => state.setQ(e.target.value)} placeholder={searchPlaceholder ?? t(C.search)} className="pl-9 pr-8" />
           {state.q && (
-            <button type="button" onClick={() => state.setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="খোঁজা মুছুন">
+            <button type="button" onClick={() => state.setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label={t(C.clearSearch)}>
               <X className="size-4" />
             </button>
           )}
@@ -144,7 +146,7 @@ export function TableToolbar({ state, searchPlaceholder = 'খুঁজুন…
       )}
       {filters}
       {(state.activeFilters > 0 || state.q) && (
-        <Button variant="ghost" size="sm" onClick={state.reset} className="text-muted-foreground"><X />মুছুন</Button>
+        <Button variant="ghost" size="sm" onClick={state.reset} className="text-muted-foreground"><X />{t(C.clear)}</Button>
       )}
       <div className="ml-auto flex items-center gap-2">{actions}</div>
     </div>
@@ -196,7 +198,7 @@ export function DataTable<T>({
       const all = await exportCsv.fetchAll();
       const cols = columns.filter((c) => c.csv);
       downloadCsv(exportCsv.filename, cols.map((c) => c.csvHeader ?? (typeof c.header === 'string' ? c.header : c.id)), all.map((r) => cols.map((c) => c.csv!(r))));
-      toast.success(`${all.length}টা সারি export হয়েছে`);
+      toast.success(t(C.exported(all.length)));
     } catch (e) { toast.error(errMsg(e)); } finally { setExporting(false); }
   };
 
@@ -213,9 +215,9 @@ export function DataTable<T>({
           )}
           {storageKey && hideable.length > 2 && (
             <Menu>
-              <MenuTrigger asChild><Button variant="outline" size="sm"><Columns3 />কলাম</Button></MenuTrigger>
+              <MenuTrigger asChild><Button variant="outline" size="sm"><Columns3 />{t(C.columns)}</Button></MenuTrigger>
               <MenuContent>
-                <MenuLabel>কোন কলাম দেখাবে</MenuLabel>
+                <MenuLabel>{t(C.whichColumns)}</MenuLabel>
                 {hideable.map((c) => (
                   <MenuCheckItem key={c.id} checked={!hidden.has(c.id)} onCheckedChange={() => toggle(c.id)} onSelect={(e) => e.preventDefault()}>
                     {c.header}
@@ -229,9 +231,9 @@ export function DataTable<T>({
 
       {selectable && selected.size > 0 && bulkActions && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm animate-in">
-          <span className="font-medium">{selected.size}টা বাছাই করা</span>
+          <span className="font-medium">{t(C.selectedCount(selected.size))}</span>
           <div className="flex flex-wrap gap-2">{bulkActions([...selected.values()], clear)}</div>
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={clear}>বাদ দিন</Button>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={clear}>{t(C.deselect)}</Button>
         </div>
       )}
 
@@ -243,7 +245,7 @@ export function DataTable<T>({
               <tr className="border-b">
                 {selectable && (
                   <th className="w-10 px-3">
-                    <Checkbox aria-label="এই পাতার সব" checked={allOnPage ? true : someOnPage ? 'indeterminate' : false}
+                    <Checkbox aria-label={t(C.allOnPage)} checked={allOnPage ? true : someOnPage ? 'indeterminate' : false}
                       onCheckedChange={(v) => setSelected((s) => { const n = new Map(s); data.forEach((r) => (v ? n.set(getRowId(r), r) : n.delete(getRowId(r)))); return n; })} />
                   </th>
                 )}
@@ -277,7 +279,7 @@ export function DataTable<T>({
               )}
               {!loading && !error && data.length === 0 && (
                 <tr><td colSpan={visible.length + (selectable ? 1 : 0)} className="px-3 py-14">
-                  {empty ?? <EmptyState title={state.q || state.activeFilters ? 'মিলছে এমন কিছু নেই' : 'এখনো কিছু নেই'} description={state.q || state.activeFilters ? 'খোঁজা বা filter বদলে দেখুন' : undefined} />}
+                  {empty ?? <EmptyState title={t(state.q || state.activeFilters ? C.noMatch : C.nothingYet)} description={state.q || state.activeFilters ? t(C.tryOtherFilter) : undefined} />}
                 </td></tr>
               )}
               {!loading && data.map((r) => {
@@ -288,7 +290,7 @@ export function DataTable<T>({
                     className={cn('border-b transition-colors last:border-0 hover:bg-muted/40 data-[selected]:bg-primary/5', onRowClick && 'cursor-pointer', rowClassName?.(r))}>
                     {selectable && (
                       <td className={pad} onClick={(e) => e.stopPropagation()}>
-                        <Checkbox aria-label="বাছুন" checked={sel} onCheckedChange={(v) => setSelected((s) => { const n = new Map(s); if (v) n.set(id, r); else n.delete(id); return n; })} />
+                        <Checkbox aria-label={t(C.select)} checked={sel} onCheckedChange={(v) => setSelected((s) => { const n = new Map(s); if (v) n.set(id, r); else n.delete(id); return n; })} />
                       </td>
                     )}
                     {visible.map((c) => (
@@ -323,21 +325,21 @@ export function Pagination({ state, total }: { state: ListState; total: number }
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <div className="flex items-center gap-2">
-        <span className="num">{from}–{to} / মোট {total.toLocaleString('en-IN')}</span>
+        <span className="num">{t(C.ofTotal(from, to, total.toLocaleString('en-IN')))}</span>
         <Select size="sm" value={String(state.pageSize)} onChange={(v) => state.setPageSize(Number(v))} className="w-28"
-          options={[10, 25, 50, 100].map((n) => ({ value: String(n), label: `${n} / পাতা` }))} />
+          options={[10, 25, 50, 100].map((n) => ({ value: String(n), label: t(C.perPage(n)) }))} />
       </div>
       {pages > 1 && (
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon-sm" disabled={state.page <= 1} onClick={() => state.setPage(1)} aria-label="প্রথম পাতা"><ChevronsLeft /></Button>
-          <Button variant="outline" size="icon-sm" disabled={state.page <= 1} onClick={() => state.setPage(state.page - 1)} aria-label="আগের পাতা"><ChevronLeft /></Button>
+          <Button variant="outline" size="icon-sm" disabled={state.page <= 1} onClick={() => state.setPage(1)} aria-label={t(C.firstPage)}><ChevronsLeft /></Button>
+          <Button variant="outline" size="icon-sm" disabled={state.page <= 1} onClick={() => state.setPage(state.page - 1)} aria-label={t(C.prevPage)}><ChevronLeft /></Button>
           <div className="hidden items-center gap-1 sm:flex">
             {nums.map((p, i) => p === '…' ? <span key={`e${i}`} className="px-1">…</span> : (
               <Button key={p} variant={p === state.page ? 'default' : 'ghost'} size="icon-sm" className="num" onClick={() => state.setPage(p)}>{p}</Button>
             ))}
           </div>
-          <Button variant="outline" size="icon-sm" disabled={state.page >= pages} onClick={() => state.setPage(state.page + 1)} aria-label="পরের পাতা"><ChevronRight /></Button>
-          <Button variant="outline" size="icon-sm" disabled={state.page >= pages} onClick={() => state.setPage(pages)} aria-label="শেষ পাতা"><ChevronsRight /></Button>
+          <Button variant="outline" size="icon-sm" disabled={state.page >= pages} onClick={() => state.setPage(state.page + 1)} aria-label={t(C.nextPage)}><ChevronRight /></Button>
+          <Button variant="outline" size="icon-sm" disabled={state.page >= pages} onClick={() => state.setPage(pages)} aria-label={t(C.lastPage)}><ChevronsRight /></Button>
         </div>
       )}
     </div>

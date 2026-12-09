@@ -6,8 +6,11 @@ import { Eye, EyeOff, Lock, User } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { errMsg } from '@/lib/api';
 import { Button, Input, Label } from '@/components/ui/core';
+import { t, zm } from '@/i18n';
+import { AU } from '@/i18n/admin';
+import { LangSwitch } from '@/components/layout';
 
-const schema = z.object({ username: z.string().trim().min(1, 'Username দিন'), password: z.string().min(1, 'Password দিন') });
+const schema = z.object({ username: z.string().trim().min(1, zm(AU.usernameRequired)), password: z.string().min(1, zm(AU.passwordRequired)) });
 
 export default function Login() {
   const { login } = useAuth();
@@ -33,21 +36,22 @@ export default function Login() {
           <span className="text-lg font-semibold">Chashi Bari</span>
         </div>
         <div className="relative max-w-md">
-          <h2 className="text-3xl font-semibold leading-snug">পণ্য, স্টক, কেনা-বেচা — পুরো ব্যবসা এক জায়গায়।</h2>
-          <p className="mt-4 text-sidebar-foreground/80">একাধিক গুদাম, supplier-এর হিসাব, staff-এর অনুমতি — সব কিছু নিজের মত করে চালান।</p>
+          <h2 className="text-3xl font-semibold leading-snug">{t(AU.heroTitle)}</h2>
+          <p className="mt-4 text-sidebar-foreground/80">{t(AU.heroText)}</p>
         </div>
         <p className="relative text-sm text-sidebar-muted">© {new Date().getFullYear()} Chashi Bari</p>
       </div>
 
-      <div className="flex items-center justify-center p-6">
+      <div className="relative flex items-center justify-center p-6">
+        <LangSwitch className="absolute right-6 top-6" />
         <form onSubmit={submit} className="w-full max-w-sm space-y-6" noValidate>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">স্বাগতম 👋</h1>
-            <p className="mt-1 text-sm text-muted-foreground">চালিয়ে যেতে login করুন</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{t(AU.welcome)}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{t(AU.loginPrompt)}</p>
           </div>
           {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">{error}</div>}
           <div className="space-y-1.5">
-            <Label htmlFor="u">Username</Label>
+            <Label htmlFor="u">{t(AU.username)}</Label>
             <div className="relative">
               <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input id="u" autoFocus autoComplete="username" autoCapitalize="none" className="h-10 pl-9" aria-invalid={!!e.username || undefined} {...form.register('username')} />
@@ -55,17 +59,17 @@ export default function Login() {
             {e.username && <p className="text-xs text-destructive">{e.username.message}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="p">Password</Label>
+            <Label htmlFor="p">{t(AU.password)}</Label>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input id="p" type={show ? 'text' : 'password'} autoComplete="current-password" className="h-10 px-9" aria-invalid={!!e.password || undefined} {...form.register('password')} />
-              <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={show ? 'লুকান' : 'দেখান'}>
+              <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label={t(show ? AU.hide : AU.show)}>
                 {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
             {e.password && <p className="text-xs text-destructive">{e.password.message}</p>}
           </div>
-          <Button type="submit" size="lg" className="w-full" loading={form.formState.isSubmitting}>Login</Button>
+          <Button type="submit" size="lg" className="w-full" loading={form.formState.isSubmitting}>{t(AU.login)}</Button>
         </form>
       </div>
     </div>

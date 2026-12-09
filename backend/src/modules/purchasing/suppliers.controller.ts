@@ -7,10 +7,11 @@ import { nextSimpleCode } from '../../common/sequence';
 import { parse, round2, zs } from '../../common/validation';
 import { Purchase, Supplier, SupplierPayment } from '../../entities';
 import { createPayment } from './purchases.controller';
+import { tr, ze } from '../../common/i18n';
 
 const supplierSchema = z.object({
-  name: zs.text('Supplier-এর নাম', 120), company: zs.optText(120), phone: zs.optPhone(), address: zs.optText(500),
-  items: zs.optText(500), openingDue: zs.money('শুরুর বাকি').default(0), active: z.boolean().default(true), notes: zs.optText(2000),
+  name: zs.text(['Supplier-এর নাম', 'Supplier name'], 120), company: zs.optText(120), phone: zs.optPhone(), address: zs.optText(500),
+  items: zs.optText(500), openingDue: zs.money(['শুরুর বাকি', 'Opening due']).default(0), active: z.boolean().default(true), notes: zs.optText(2000),
 });
 
 /** বাকি = শুরুর বাকি + কেনা (বাতিল বাদে) − payment (বাতিল বাদে) */
@@ -79,7 +80,7 @@ export class SuppliersController {
          FROM supplier_payment p LEFT JOIN lookup l ON l.id = p."methodId" WHERE p."supplierId" = $1 AND p."voidedAt" IS NULL
        ) x ORDER BY date, "createdAt", id`, [id]);
     let bal = s.openingDue;
-    const out = [{ kind: 'opening', code: null, date: null, debit: s.openingDue, credit: 0, balance: bal, note: 'শুরুর বাকি' }];
+    const out = [{ kind: 'opening', code: null, date: null, debit: s.openingDue, credit: 0, balance: bal, note: tr('শুরুর বাকি', 'Opening due') }];
     for (const r of rows) { bal = round2(bal + r.debit - r.credit); out.push({ ...r, balance: bal }); }
     return { supplier: { id: s.id, code: s.code, name: s.name }, rows: out, due: bal };
   }
@@ -87,9 +88,9 @@ export class SuppliersController {
   @Perm('suppliers.create') @Post()
   async create(@Body() body: any, @CurrentUser() u: AuthUser) {
     const b = parse(supplierSchema, body);
-    if (b.openingDue && !can(u, 'suppliers.balance')) throw new BadRequestException('শুরুর বাকি লেখার অনুমতি নেই');
+    if (b.openingDue && !can(u, 'suppliers.balance')) throw new BadRequestException(tr('শুরুর বাকি লেখার অনুমতি নেই', 'You do not have permission to set an opening due'));
     return this.ds.transaction(async (em) => {
-      if (b.phone && (await em.findOne(Supplier, { where: { phone: b.phone } }))) throw new ConflictException('এই ফোন নম্বরে supplier আগে থেকেই আছে');
+      if (b.phone && (await em.findOne(Supplier, { where: { phone: b.phone } }))) throw new ConflictException(tr('এই ফোন নম্বরে supplier আগে থেকেই আছে', 'A supplier with this phone number already exists'));
       let code: string;
       do code = await nextSimpleCode(em, 'S'); while (await em.findOne(Supplier, { where: { code } }));
       return em.save(em.create(Supplier, { ...b, code }));
@@ -103,21 +104,21 @@ export class SuppliersController {
     const s = await repo.findOne({ where: { id } });
     if (!s) throw new NotFoundException();
     if (!can(u, 'suppliers.balance')) b.openingDue = s.openingDue;
-    if (b.phone && b.phone !== s.phone && (await repo.findOne({ where: { phone: b.phone } }))) throw new ConflictException('এই ফোন নম্বরে supplier আগে থেকেই আছে');
+    if (b.phone && b.phone !== s.phone && (await repo.findOne({ where: { phone: b.phone } }))) throw new ConflictException(tr('এই ফোন নম্বরে supplier আগে থেকেই আছে', 'A supplier with this phone number already exists'));
     return repo.save(Object.assign(s, b));
   }
 
   @Perm('suppliers.delete') @Delete(':id')
   async remove(@Param('id', ParseIntPipe) id: number) {
     const used = await this.ds.getRepository(Purchase).count({ where: { supplier: { id } } }) + await this.ds.getRepository(SupplierPayment).count({ where: { supplier: { id } } });
-    if (used) throw new ConflictException('এই supplier-এর কেনা বা payment আছে, মোছা যাবে না। বন্ধ (inactive) করুন।');
+    if (used) throw new ConflictException(tr('এই supplier-এর কেনা বা payment আছে, মোছা যাবে না। বন্ধ (inactive) করুন।', 'This supplier has purchases or payments and cannot be deleted. Deactivate it instead.'));
     await this.ds.getRepository(Supplier).delete(id);
     return { ok: true };
   }
 }
 
 const paymentSchema = z.object({
-  supplierId: zs.id('Supplier'), purchaseId: zs.optId(), date: zs.pastDate(), amount: zs.qty('টাকা'), methodId: zs.optId(), note: zs.optText(1000),
+  supplierId: zs.id(['Supplier', 'Supplier']), purchaseId: zs.optId(), date: zs.pastDate(), amount: zs.qty(['টাকা', 'Amount']), methodId: zs.optId(), note: zs.optText(1000),
 });
 
 @Controller('supplier-payments')
@@ -150,11 +151,11 @@ export class SupplierPaymentsController {
     const b = parse(paymentSchema, body);
     return this.ds.transaction(async (em) => {
       const s = await em.findOne(Supplier, { where: { id: b.supplierId } });
-      if (!s) throw new BadRequestException('Supplier পাওয়া যায়নি');
+      if (!s) throw new BadRequestException(tr('Supplier পাওয়া যায়নি', 'Supplier not found'));
       if (b.purchaseId) {
         const p = await em.findOne(Purchase, { where: { id: b.purchaseId, supplier: { id: s.id } } });
-        if (!p) throw new BadRequestException('এই supplier-এর এই কেনা পাওয়া যায়নি');
-        if (p.status !== 'received') throw new BadRequestException('বাতিল কেনায় payment দেওয়া যায় না');
+        if (!p) throw new BadRequestException(tr('এই supplier-এর এই কেনা পাওয়া যায়নি', 'This purchase does not belong to this supplier'));
+        if (p.status !== 'received') throw new BadRequestException(tr('বাতিল কেনায় payment দেওয়া যায় না', 'Cannot pay against a cancelled purchase'));
       }
       const pay = await createPayment(em, { ...b, userId: u.id });
       return { id: pay.id, code: pay.code };
@@ -164,11 +165,11 @@ export class SupplierPaymentsController {
   /** মোছা নয় — বাতিল (কারণসহ), যাতে হিসাব মেলানো যায় */
   @Perm('suppliers.pay') @Post(':id/void')
   async void(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    const { reason } = parse(z.object({ reason: zs.text('বাতিলের কারণ', 500) }), body);
+    const { reason } = parse(z.object({ reason: zs.text(['বাতিলের কারণ', 'Reason for cancelling'], 500) }), body);
     const repo = this.ds.getRepository(SupplierPayment);
     const p = await repo.findOne({ where: { id } });
     if (!p) throw new NotFoundException();
-    if (p.voidedAt) throw new BadRequestException('আগেই বাতিল');
+    if (p.voidedAt) throw new BadRequestException(tr('আগেই বাতিল', 'Already voided'));
     await repo.update(id, { voidedAt: new Date(), voidReason: reason });
     return { ok: true };
   }

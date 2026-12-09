@@ -7,18 +7,19 @@ import { nextDocCode } from '../../common/sequence';
 import { parse, round2, round4, zs } from '../../common/validation';
 import { Lookup, Purchase, PurchaseItem, Supplier, SupplierPayment, Warehouse } from '../../entities';
 import { StockService } from '../inventory/stock.service';
+import { tr, ze } from '../../common/i18n';
 
 const createSchema = z.object({
-  supplierId: zs.id('Supplier'),
-  warehouseId: zs.id('গুদাম'),
+  supplierId: zs.id(['Supplier', 'Supplier']),
+  warehouseId: zs.id(['গুদাম', 'Warehouse']),
   date: zs.pastDate(),
   supplierInvoiceNo: zs.optText(60),
-  discount: zs.money('Discount').default(0),
-  otherCost: zs.money('অন্যান্য খরচ').default(0),
+  discount: zs.money(['Discount', 'Discount']).default(0),
+  otherCost: zs.money(['অন্যান্য খরচ', 'Other cost']).default(0),
   note: zs.optText(1000),
-  items: z.array(z.object({ variantId: zs.id('পণ্য'), quantity: zs.qty(), unitPrice: zs.money('দাম') })).min(1, 'কমপক্ষে একটা পণ্য দিন').max(200),
+  items: z.array(z.object({ variantId: zs.id(['পণ্য', 'Product']), quantity: zs.qty(), unitPrice: zs.money(['দাম', 'Price']) })).min(1, ze('কমপক্ষে একটা পণ্য দিন', 'Add at least one product')).max(200),
   /** এখনই কত দিলাম (ঐচ্ছিক) */
-  payment: z.object({ amount: zs.money('পরিশোধ'), methodId: zs.optId() }).optional(),
+  payment: z.object({ amount: zs.money(['পরিশোধ', 'Payment']), methodId: zs.optId() }).optional(),
 });
 
 /** Discount ও অন্যান্য খরচ দাম অনুযায়ী ভাগ করে প্রতি ইউনিট আসল খরচ */
@@ -83,17 +84,17 @@ export class PurchasesController {
     const b = parse(createSchema, body);
     assertWarehouse(u, b.warehouseId);
     const ids = b.items.map((i) => i.variantId);
-    if (new Set(ids).size !== ids.length) throw new BadRequestException('একই পণ্য দুবার দেওয়া হয়েছে; পরিমাণ এক লাইনে যোগ করুন');
+    if (new Set(ids).size !== ids.length) throw new BadRequestException(tr('একই পণ্য দুবার দেওয়া হয়েছে; পরিমাণ এক লাইনে যোগ করুন', 'The same product appears twice; combine the quantities in one line'));
     const calc = landedCosts(b.items, b.discount, b.otherCost);
-    if (calc.total < 0) throw new BadRequestException('Discount মোট দামের বেশি হতে পারে না');
-    if (b.payment && b.payment.amount > 0 && !can(u, 'suppliers.pay')) throw new BadRequestException('Supplier-কে payment দেওয়ার অনুমতি নেই');
-    if (b.payment && b.payment.amount > calc.total) throw new BadRequestException('পরিশোধ মোট দামের বেশি হতে পারে না; বেশি দিলে আলাদা payment লিখুন');
+    if (calc.total < 0) throw new BadRequestException(tr('Discount মোট দামের বেশি হতে পারে না', 'Discount cannot exceed the total'));
+    if (b.payment && b.payment.amount > 0 && !can(u, 'suppliers.pay')) throw new BadRequestException(tr('Supplier-কে payment দেওয়ার অনুমতি নেই', 'You do not have permission to pay suppliers'));
+    if (b.payment && b.payment.amount > calc.total) throw new BadRequestException(tr('পরিশোধ মোট দামের বেশি হতে পারে না; বেশি দিলে আলাদা payment লিখুন', 'Payment cannot exceed the total; record any extra as a separate payment'));
 
     return this.ds.transaction(async (em) => {
       const supplier = await em.findOne(Supplier, { where: { id: b.supplierId, active: true } });
-      if (!supplier) throw new BadRequestException('Supplier পাওয়া যায়নি বা বন্ধ');
+      if (!supplier) throw new BadRequestException(tr('Supplier পাওয়া যায়নি বা বন্ধ', 'Supplier not found or inactive'));
       const warehouse = await em.findOne(Warehouse, { where: { id: b.warehouseId, active: true } });
-      if (!warehouse) throw new BadRequestException('গুদাম পাওয়া যায়নি');
+      if (!warehouse) throw new BadRequestException(tr('গুদাম পাওয়া যায়নি', 'Warehouse not found'));
       const p = em.create(Purchase, {
         code: await nextDocCode(em, 'PU', b.date), date: b.date, supplier, warehouse, supplierInvoiceNo: b.supplierInvoiceNo ?? null,
         subtotal: calc.subtotal, discount: b.discount, otherCost: b.otherCost, total: calc.total, status: 'received', note: b.note ?? null,
@@ -105,7 +106,7 @@ export class PurchasesController {
         date: b.date, type: 'purchase' as const, variantId: i.variantId, warehouseId: warehouse.id, quantity: i.quantity,
         unitCost: calc.lines[k].landedUnitCost, refType: 'purchase', refId: p.id, refCode: p.code, userId: u.id,
       })));
-      if (b.payment && b.payment.amount > 0) await createPayment(em, { supplierId: supplier.id, purchaseId: p.id, date: b.date, amount: b.payment.amount, methodId: b.payment.methodId ?? null, note: `${p.code}-এর সাথে`, userId: u.id });
+      if (b.payment && b.payment.amount > 0) await createPayment(em, { supplierId: supplier.id, purchaseId: p.id, date: b.date, amount: b.payment.amount, methodId: b.payment.methodId ?? null, note: tr(`${p.code}-এর সাথে`, `With ${p.code}`), userId: u.id });
       return { id: p.id, code: p.code };
     });
   }
@@ -113,17 +114,17 @@ export class PurchasesController {
   /** বাতিল: মাল stock থেকে ফেরত যায়। এই কেনার payment থাকলে সেগুলো supplier-এর কাছে অগ্রিম হিসেবে থাকে */
   @Perm('purchases.cancel') @Post(':id/cancel')
   async cancel(@Param('id', ParseIntPipe) id: number, @Body() body: any, @CurrentUser() u: AuthUser) {
-    const { reason } = parse(z.object({ reason: zs.text('বাতিলের কারণ', 500) }), body);
+    const { reason } = parse(z.object({ reason: zs.text(['বাতিলের কারণ', 'Reason for cancelling'], 500) }), body);
     return this.ds.transaction(async (em) => {
       await em.query(`SELECT id FROM purchase WHERE id = $1 FOR UPDATE`, [id]);
       const p = await em.findOne(Purchase, { where: { id }, relations: { items: { variant: true } } });
       if (!p) throw new NotFoundException();
-      if (p.status !== 'received') throw new BadRequestException('এই কেনা আগেই বাতিল');
+      if (p.status !== 'received') throw new BadRequestException(tr('এই কেনা আগেই বাতিল', 'This purchase is already cancelled'));
       assertWarehouse(u, p.warehouse.id);
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       await this.stock.moveMany(em, p.items.map((i) => ({
         date: today, type: 'purchase_cancel' as const, variantId: i.variant.id, warehouseId: p.warehouse.id, quantity: -i.quantity,
-        unitCost: i.landedUnitCost, refType: 'purchase', refId: p.id, refCode: p.code, note: `বাতিল: ${reason}`, userId: u.id,
+        unitCost: i.landedUnitCost, refType: 'purchase', refId: p.id, refCode: p.code, note: `${tr('বাতিল', 'Cancelled')}: ${reason}`, userId: u.id,
       })), { allowNegative: can(u, 'stock.allow_negative') });
       await em.update(Purchase, id, { status: 'cancelled', cancelReason: reason });
       return { ok: true };
@@ -142,7 +143,7 @@ export class PurchasesController {
 
 export async function createPayment(em: EntityManager, d: { supplierId: number; purchaseId?: number | null; date: string; amount: number; methodId?: number | null; note?: string | null; userId: number }) {
   const method = d.methodId ? await em.findOne(Lookup, { where: { id: d.methodId, type: 'payment_method' } }) : null;
-  if (d.methodId && !method) throw new BadRequestException('Payment method পাওয়া যায়নি');
+  if (d.methodId && !method) throw new BadRequestException(tr('Payment method পাওয়া যায়নি', 'Payment method not found'));
   const pay = em.create(SupplierPayment, {
     code: await nextDocCode(em, 'SP', d.date), date: d.date, supplier: { id: d.supplierId } as any, purchase: d.purchaseId ? ({ id: d.purchaseId } as any) : null,
     amount: d.amount, method, note: d.note ?? null, createdBy: { id: d.userId } as any,

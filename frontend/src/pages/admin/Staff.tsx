@@ -16,6 +16,9 @@ import { Dialog } from '@/components/ui/overlay';
 import { DataTable, FilterSelect, TableToolbar, useClientList, useListState, type Column } from '@/components/data-table';
 import { Field, SwitchField, TextField, applyServerError } from '@/components/form';
 import { Muted } from '@/components/common';
+import { t, zm } from '@/i18n';
+import { C } from '@/i18n/common';
+import { AD } from '@/i18n/admin';
 
 export default function Staff() {
   const { me } = useAuth();
@@ -29,32 +32,32 @@ export default function Staff() {
 
   const columns: Column<User>[] = [
     {
-      id: 'name', header: 'নাম', sortValue: (u) => u.name, fixed: true,
+      id: 'name', header: t(C.name), sortValue: (u) => u.name, fixed: true,
       cell: (u) => (
         <div className="flex items-center gap-3">
           <span className={cn('flex size-8 items-center justify-center rounded-full text-xs font-semibold', u.active ? 'bg-secondary text-primary' : 'bg-muted text-muted-foreground')}>
             {u.name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
           </span>
-          <div><div className="font-medium">{u.name}{u.id === me?.id && <Muted className="ml-1.5">(আপনি)</Muted>}</div><Muted>@{u.username}</Muted></div>
+          <div><div className="font-medium">{u.name}{u.id === me?.id && <Muted className="ml-1.5">{t(AD.you)}</Muted>}</div><Muted>@{u.username}</Muted></div>
         </div>
       ),
     },
-    { id: 'roles', header: 'Role', cell: (u) => <div className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r.id} tone={r.isOwner ? 'violet' : 'outline'}>{r.isOwner && <Crown />}{r.name}</Badge>)}</div> },
-    { id: 'warehouses', header: 'গুদাম', cell: (u) => u.warehouses.length ? <span className="text-sm">{u.warehouses.map((w) => w.name).join(', ')}</span> : <Muted>সব গুদাম</Muted> },
-    { id: 'active', header: 'অবস্থা', sortValue: (u) => (u.active ? 0 : 1), cell: (u) => (u.active ? <Badge tone="green">চালু</Badge> : <Badge>বন্ধ</Badge>) },
-    { id: 'createdAt', header: 'যোগ হয়েছে', sortValue: (u) => u.createdAt, cell: (u) => <Muted>{date(u.createdAt)}</Muted> },
+    { id: 'roles', header: t(AD.role), cell: (u) => <div className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r.id} tone={r.isOwner ? 'violet' : 'outline'}>{r.isOwner && <Crown />}{r.name}</Badge>)}</div> },
+    { id: 'warehouses', header: t(C.warehouse), cell: (u) => u.warehouses.length ? <span className="text-sm">{u.warehouses.map((w) => w.name).join(', ')}</span> : <Muted>{t(C.allWarehouses)}</Muted> },
+    { id: 'active', header: t(C.status), sortValue: (u) => (u.active ? 0 : 1), cell: (u) => (u.active ? <Badge tone="green">{t(C.active)}</Badge> : <Badge>{t(C.inactive)}</Badge>) },
+    { id: 'createdAt', header: t(AD.added), sortValue: (u) => u.createdAt, cell: (u) => <Muted>{date(u.createdAt)}</Muted> },
   ];
   const view = useClientList(filtered, columns, state, (u) => `${u.name} ${u.username}`);
 
   return (
     <>
-      <PageHeader title="Staff" description="কে login করতে পারবে, কোন role-এ, কোন গুদামে"
-        actions={<Button onClick={() => setEditing('new')}><Plus />নতুন staff</Button>} />
+      <PageHeader title={t(AD.staffTitle)} description={t(AD.staffDesc)}
+        actions={<Button onClick={() => setEditing('new')}><Plus />{t(AD.newStaff)}</Button>} />
       <DataTable columns={columns} rows={view.rows} total={view.total} state={state} loading={isLoading} error={error} getRowId={(u) => u.id}
         onRowClick={(u) => setEditing(u)} rowClassName={(u) => (u.active ? undefined : 'opacity-60')}
-        toolbar={<TableToolbar state={state} searchPlaceholder="নাম বা username…" filters={<>
-          <FilterSelect state={state} name="roleId" placeholder="সব role" options={(roles.data ?? []).map((r) => ({ value: String(r.id), label: r.name }))} />
-          <FilterSelect state={state} name="active" placeholder="চালু ও বন্ধ" options={[{ value: 'true', label: 'শুধু চালু' }, { value: 'false', label: 'শুধু বন্ধ' }]} />
+        toolbar={<TableToolbar state={state} searchPlaceholder={t(AD.staffSearch)} filters={<>
+          <FilterSelect state={state} name="roleId" placeholder={t(AD.allRoles)} options={(roles.data ?? []).map((r) => ({ value: String(r.id), label: r.name }))} />
+          <FilterSelect state={state} name="active" placeholder={t(C.activeAndInactive)} options={[{ value: 'true', label: t(C.onlyActive) }, { value: 'false', label: t(C.onlyInactive) }]} />
         </>} />} />
       <UserDialog value={editing} roles={roles.data ?? []} onClose={() => setEditing(null)} />
     </>
@@ -62,10 +65,10 @@ export default function Staff() {
 }
 
 const schema = z.object({
-  name: z.string().trim().min(1, 'নাম দিন').max(80),
-  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, '৩-৩২ অক্ষর: ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, . _ -'),
+  name: z.string().trim().min(1, zm(AD.nameRequired)).max(80),
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, zm(AD.usernameRule)),
   password: z.string(),
-  roleIds: z.array(z.number()).min(1, 'কমপক্ষে একটা role দিন'),
+  roleIds: z.array(z.number()).min(1, zm(AD.roleRequired)),
   warehouseIds: z.array(z.number()),
   active: z.boolean(),
 });
@@ -81,30 +84,30 @@ function UserDialog({ value, roles, onClose }: { value: User | 'new' | null; rol
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = form.handleSubmit(async (v) => {
-    if (!u && v.password.length < 8) return form.setError('password', { message: 'Password কমপক্ষে ৮ অক্ষর' });
-    if (u && v.password && v.password.length < 8) return form.setError('password', { message: 'Password কমপক্ষে ৮ অক্ষর' });
+    if (!u && v.password.length < 8) return form.setError('password', { message: t(AD.passwordMin) });
+    if (u && v.password && v.password.length < 8) return form.setError('password', { message: t(AD.passwordMin) });
     try {
       const body = { ...v, password: v.password || undefined, username: u ? undefined : v.username };
       if (u) await put(`/users/${u.id}`, body); else await post('/users', body);
       await invalidate('/users', '/roles');
       if (u?.id === me?.id) await refresh();
-      toast.success(u ? 'হালনাগাদ হয়েছে' : `${v.name} — staff যোগ হয়েছে`);
+      toast.success(t(u ? AD.updated : AD.staffAdded(v.name)));
       onClose();
     } catch (e) { applyServerError(form, e); }
   });
   const err = form.formState.errors;
 
   return (
-    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()} title={u ? u.name : 'নতুন staff'} description={u ? `@${u.username}` : 'login করার জন্য username ও password দিন'} size="lg"
-      footer={<><Button variant="outline" onClick={onClose}>বাতিল</Button><Button onClick={submit} loading={form.formState.isSubmitting}>সংরক্ষণ</Button></>}>
+    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()} title={u ? u.name : t(AD.newStaff)} description={u ? `@${u.username}` : t(AD.newStaffDesc)} size="lg"
+      footer={<><Button variant="outline" onClick={onClose}>{t(C.cancel)}</Button><Button onClick={submit} loading={form.formState.isSubmitting}>{t(C.save)}</Button></>}>
       <form onSubmit={submit} className="space-y-5" noValidate autoComplete="off">
         <div className="grid gap-4 sm:grid-cols-3">
-          <TextField form={form} name="name" label="নাম" required autoFocus />
-          <TextField form={form} name="username" label="Username" required disabled={!!u} inputClassName="lowercase" autoComplete="off" />
-          <TextField form={form} name="password" label={u ? 'নতুন password' : 'Password'} type="password" required={!u} autoComplete="new-password" hint={u ? 'বদলাতে না চাইলে খালি রাখুন' : 'কমপক্ষে ৮ অক্ষর'} />
+          <TextField form={form} name="name" label={t(C.name)} required autoFocus />
+          <TextField form={form} name="username" label={t(AD.username)} required disabled={!!u} inputClassName="lowercase" autoComplete="off" />
+          <TextField form={form} name="password" label={t(u ? AD.newPassword : AD.password)} type="password" required={!u} autoComplete="new-password" hint={t(u ? AD.keepBlank : AD.min8)} />
         </div>
 
-        <Field label="Role" required error={err.roleIds?.message} hint="একাধিক দিলে সব role-এর অনুমতি একসাথে পাবে">
+        <Field label={t(AD.role)} required error={err.roleIds?.message} hint={t(AD.rolesHint)}>
           <Controller control={form.control} name="roleIds" render={({ field }) => (
             <div className="grid gap-2 sm:grid-cols-2">
               {roles.map((r) => {
@@ -124,7 +127,7 @@ function UserDialog({ value, roles, onClose }: { value: User | 'new' | null; rol
           )} />
         </Field>
 
-        <Field label="কোন গুদাম দেখতে/চালাতে পারবে" hint="কিছু না বাছলে সব গুদাম">
+        <Field label={t(AD.warehousesLabel)} hint={t(AD.warehousesHint)}>
           <Controller control={form.control} name="warehouseIds" render={({ field }) => (
             <div className="flex flex-wrap gap-2">
               {wh.list.map((w) => {
@@ -140,7 +143,7 @@ function UserDialog({ value, roles, onClose }: { value: User | 'new' | null; rol
           )} />
         </Field>
 
-        {u && <SwitchField form={form} name="active" label="চালু আছে" hint="বন্ধ করলে আর login করতে পারবে না" disabled={u.id === me?.id} />}
+        {u && <SwitchField form={form} name="active" label={t(C.isActive)} hint={t(AD.activeHint)} disabled={u.id === me?.id} />}
         <button type="submit" hidden />
       </form>
     </Dialog>

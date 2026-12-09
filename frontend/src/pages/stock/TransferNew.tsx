@@ -14,14 +14,17 @@ import { Button, Card } from '@/components/ui/core';
 import { CheckboxField, DateField, Field, NumberInput, SelectField, TextareaField, applyServerError } from '@/components/form';
 import { VariantPicker } from '@/components/variant-picker';
 import { LineError, LinesTable, lineFromHit, useLines } from '@/components/doc-lines';
+import { t, zm } from '@/i18n';
+import { C } from '@/i18n/common';
+import { S } from '@/i18n/stock';
 
 const schema = z.object({
-  fromWarehouseId: z.string().min(1, 'কোন গুদাম থেকে বাছুন'),
-  toWarehouseId: z.string().min(1, 'কোন গুদামে বাছুন'),
-  date: z.string().min(1, 'তারিখ দিন'),
+  fromWarehouseId: z.string().min(1, zm(S.selectFrom)),
+  toWarehouseId: z.string().min(1, zm(S.selectTo)),
+  date: z.string().min(1, zm(S.enterDate)),
   note: z.string().max(1000),
   receiveNow: z.boolean(),
-}).refine((v) => v.fromWarehouseId !== v.toWarehouseId, { path: ['toWarehouseId'], message: 'একই গুদামে পাঠানো যায় না' });
+}).refine((v) => v.fromWarehouseId !== v.toWarehouseId, { path: ['toWarehouseId'], ...zm(S.sameWarehouse) });
 
 export default function TransferNew() {
   const nav = useNavigate();
@@ -37,12 +40,12 @@ export default function TransferNew() {
   const canReceiveTo = can('transfers.receive') && (!me?.warehouseIds || me.warehouseIds.includes(Number(to)));
 
   const submit = form.handleSubmit(async (v) => {
-    if (!L.lines.length) return toast.error('কমপক্ষে একটা পণ্য দিন');
+    if (!L.lines.length) return toast.error(t(C.needOneLine));
     const errs: Record<string, { quantity?: string }> = {};
     for (const l of L.lines) {
       const q = Number(l.quantity);
-      if (!l.quantity || q <= 0) errs[l.key] = { quantity: 'পরিমাণ দিন' };
-      else if (q > l.onHand) errs[l.key] = { quantity: `গুদামে আছে ${qty(l.onHand)}` };
+      if (!l.quantity || q <= 0) errs[l.key] = { quantity: t(C.enterQty) };
+      else if (q > l.onHand) errs[l.key] = { quantity: t(S.inWarehouse(qty(l.onHand))) };
     }
     L.setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -52,35 +55,35 @@ export default function TransferNew() {
         receiveNow: v.receiveNow && canReceiveTo, items: L.lines.map((l) => ({ variantId: l.variantId, quantity: Number(l.quantity) })),
       });
       await invalidate('/transfers', '/stock', '/products', '/dashboard');
-      toast.success(`${r.code} — ${v.receiveNow && canReceiveTo ? 'মাল পৌঁছে গেছে' : 'মাল পাঠানো হয়েছে, গ্রহণের অপেক্ষায়'}`);
+      toast.success(`${r.code} — ${t(v.receiveNow && canReceiveTo ? S.arrived : S.sentAwaiting)}`);
       nav(`/transfers?open=${r.id}`);
     } catch (e) { if (!L.applyServer(e, 'items')) applyServerError(form, e); }
   });
 
   return (
     <form onSubmit={submit} noValidate>
-      <PageHeader back="/transfers" title="নতুন transfer" description="মাল পাঠালে আগের গুদাম থেকে কমবে; গ্রহণ করলে নতুন গুদামে যোগ হবে"
-        actions={<Button type="submit" loading={form.formState.isSubmitting}><Send />পাঠান</Button>} />
+      <PageHeader back="/transfers" title={t(S.newTransfer)} description={t(S.newTransferDesc)}
+        actions={<Button type="submit" loading={form.formState.isSubmitting}><Send />{t(S.send)}</Button>} />
       <Card className="space-y-5 p-5">
         <div className="grid items-start gap-4 sm:grid-cols-[1fr_auto_1fr_12rem]">
-          <SelectField form={form} name="fromWarehouseId" label="কোন গুদাম থেকে" required options={mine.options} disabled={L.lines.length > 0}
-            hint={L.lines.length > 0 ? 'পণ্য সরালে বদলাতে পারবেন' : undefined} />
+          <SelectField form={form} name="fromWarehouseId" label={t(S.fromWarehouse)} required options={mine.options} disabled={L.lines.length > 0}
+            hint={L.lines.length > 0 ? t(S.removeToChange) : undefined} />
           <ArrowRight className="mt-8 hidden size-5 text-muted-foreground sm:block" />
-          <SelectField form={form} name="toWarehouseId" label="কোন গুদামে" required options={all.options.filter((o) => o.value !== from)} />
+          <SelectField form={form} name="toWarehouseId" label={t(S.toWarehouse)} required options={all.options.filter((o) => o.value !== from)} />
           <DateField form={form} name="date" required />
         </div>
-        <Field label="পণ্য যোগ করুন">
+        <Field label={t(C.addProducts)}>
           <VariantPicker warehouseId={from} onPick={(h) => L.add(lineFromHit(h))} />
         </Field>
         <LinesTable lines={L.lines} onRemove={L.remove} columns={[
-          { header: 'গুদামে আছে', align: 'right', className: 'w-28', cell: (l) => <span className={cn('inline-block pt-1.5', l.onHand <= 0 ? 'text-destructive' : 'text-muted-foreground')}>{qty(l.onHand)}</span> },
+          { header: t(S.inWarehouseCol), align: 'right', className: 'w-28', cell: (l) => <span className={cn('inline-block pt-1.5', l.onHand <= 0 ? 'text-destructive' : 'text-muted-foreground')}>{qty(l.onHand)}</span> },
           {
-            header: 'পাঠাবেন', align: 'right', className: 'w-36',
+            header: t(S.toSend), align: 'right', className: 'w-36',
             cell: (l) => <><NumberInput id={`qty-${l.key}`} value={l.quantity} onChange={(v) => L.update(l.key, { quantity: v })} invalid={!!L.errors[l.key]?.quantity} suffix={l.unit ?? undefined} /><LineError msg={L.errors[l.key]?.quantity} /></>,
           },
         ]} />
-        <TextareaField form={form} name="note" label="নোট" placeholder="যেমন: গাড়ির নম্বর, কে নিয়ে যাচ্ছে" rows={2} />
-        {canReceiveTo && <CheckboxField form={form} name="receiveNow" label="এখনই পৌঁছে গেছে ধরুন (একই দিনে গ্রহণ)" />}
+        <TextareaField form={form} name="note" label={t(C.note)} placeholder={t(S.transferNotePh)} rows={2} />
+        {canReceiveTo && <CheckboxField form={form} name="receiveNow" label={t(S.receiveNow)} />}
       </Card>
     </form>
   );

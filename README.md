@@ -1,6 +1,6 @@
 # Chashi Bari — ব্যবসা পরিচালনা (Admin Panel)
 
-**এখন পর্যন্ত (Phase 2):** পণ্য ও size/variant, একাধিক গুদামের stock, গুদাম বদল (transfer), কেনা ও supplier-এর হিসাব, customer, settings (dynamic তালিকা, গুদাম, courier account, invoice), নিজের মত role ও অনুমতি, কাজের লগ।
+**এখন পর্যন্ত (Phase 2):** পণ্য ও size/variant, একাধিক গুদামের stock, গুদাম বদল (transfer), কেনা ও supplier-এর হিসাব, customer, settings (dynamic তালিকা, গুদাম, courier account, invoice), নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English দুই ভাষা।
 
 | অংশ | প্রযুক্তি |
 |---|---|
@@ -70,6 +70,15 @@ Server চালু হলে বাকি migration নিজে থেকে �
 - customer-এর ফোন ও ঠিকানা দেখতে `customers.contact` লাগে
 
 Owner সব পায়, নতুন module এলেও। শেষ চালু Owner-কে সরানো যায় না।
+
+## ভাষা (বাংলা / English)
+
+উপরের **বাংলা | EN** বোতাম দিয়ে ভাষা বদলায় (Login পাতাতেও আছে)। পছন্দ browser-এ মনে থাকে; শুরুতে বাংলা।
+
+- App-এর সব লেখা `frontend/src/i18n/`-এ, প্রতিটা `['বাংলা', 'English']` জোড়া: `common.ts` (সাধারণ শব্দ ও menu), `stock.ts`, `purchasing.ts`, `admin.ts`। Page-এ `t(X.key)` লিখে দেখান; form-এর ভুল বার্তায় `zm(X.key)`।
+- নতুন লেখা যোগ করতে ঠিক file-এ এক লাইন দিন। দুই ভাষাই না দিলে TypeScript আটকাবে।
+- Server-এর বার্তা (ভুল, অনুমতির নাম, তালিকার ধরন) প্রতিটা request-এর `X-Lang` header দেখে ভাষা বাছে: `tr('বাংলা', 'English')`, `backend/src/common/i18n.ts`।
+- আপনার নিজের লেখা তথ্য (পণ্যের নাম, category, গুদামের নাম, role-এর বর্ণনা) যেমন লিখেছেন তেমনই দেখায়, অনুবাদ হয় না।
 
 ## পরের ধাপ
 

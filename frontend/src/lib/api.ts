@@ -1,4 +1,6 @@
 import axios, { AxiosError } from 'axios';
+import { getLang, t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
 
@@ -10,8 +12,9 @@ export const tokenStore = {
 };
 
 api.interceptors.request.use((c) => {
-  const t = tokenStore.get();
-  if (t) c.headers.Authorization = `Bearer ${t}`;
+  const tok = tokenStore.get();
+  if (tok) c.headers.Authorization = `Bearer ${tok}`;
+  c.headers['X-Lang'] = getLang();
   return c;
 });
 
@@ -35,11 +38,11 @@ export interface ApiErrorInfo { message: string; field?: string; issues?: ApiIss
 export function apiError(e: unknown): ApiErrorInfo {
   const ax = e as AxiosError<any>;
   const d = ax?.response?.data;
-  if (!ax?.response) return { message: ax?.message === 'Network Error' ? 'Server-এ পৌঁছানো যাচ্ছে না। ইন্টারনেট দেখুন।' : 'কিছু একটা ভুল হয়েছে' };
+  if (!ax?.response) return { message: t(ax?.message === 'Network Error' ? C.networkError : C.genericError) };
   const m = Array.isArray(d?.message) ? d.message.join(', ') : d?.message;
   const status = ax.response.status;
   return {
-    message: m || (status === 403 ? 'এই কাজের অনুমতি নেই' : status >= 500 ? 'Server-এ সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'কিছু একটা ভুল হয়েছে'),
+    message: m || t(status === 403 ? C.forbidden : status >= 500 ? C.serverError : C.genericError),
     field: d?.field,
     issues: d?.issues,
     status,

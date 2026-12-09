@@ -7,15 +7,16 @@ import { nextDocCode } from '../../common/sequence';
 import { parse, zs } from '../../common/validation';
 import { StockTransfer, StockTransferItem, Warehouse } from '../../entities';
 import { StockService } from './stock.service';
+import { tr, ze } from '../../common/i18n';
 
 const createSchema = z.object({
-  fromWarehouseId: zs.id('কোন গুদাম থেকে'),
-  toWarehouseId: zs.id('কোন গুদামে'),
+  fromWarehouseId: zs.id(['কোন গুদাম থেকে', 'Source warehouse']),
+  toWarehouseId: zs.id(['কোন গুদামে', 'Destination warehouse']),
   date: zs.pastDate(),
   note: zs.optText(1000),
   /** true হলে সঙ্গে সঙ্গে গ্রহণ (একই মানুষ দুই জায়গায়) */
   receiveNow: z.boolean().default(false),
-  items: z.array(z.object({ variantId: zs.id('পণ্য'), quantity: zs.qty() })).min(1, 'কমপক্ষে একটা পণ্য দিন').max(200),
+  items: z.array(z.object({ variantId: zs.id(['পণ্য', 'Product']), quantity: zs.qty() })).min(1, ze('কমপক্ষে একটা পণ্য দিন', 'Add at least one product')).max(200),
 });
 
 /**
@@ -62,14 +63,14 @@ export class TransfersController {
   @Perm('transfers.create') @Post()
   async create(@Body() body: any, @CurrentUser() u: AuthUser) {
     const b = parse(createSchema, body);
-    if (b.fromWarehouseId === b.toWarehouseId) throw new BadRequestException('একই গুদামে transfer হয় না');
+    if (b.fromWarehouseId === b.toWarehouseId) throw new BadRequestException(tr('একই গুদামে transfer হয় না', 'Cannot transfer to the same warehouse'));
     assertWarehouse(u, b.fromWarehouseId);
-    if (b.receiveNow) { assertWarehouse(u, b.toWarehouseId); if (!can(u, 'transfers.receive')) throw new BadRequestException('গ্রহণ করার অনুমতি নেই'); }
+    if (b.receiveNow) { assertWarehouse(u, b.toWarehouseId); if (!can(u, 'transfers.receive')) throw new BadRequestException(tr('গ্রহণ করার অনুমতি নেই', 'You do not have permission to receive transfers')); }
     const ids = b.items.map((i) => i.variantId);
-    if (new Set(ids).size !== ids.length) throw new BadRequestException('একই পণ্য দুবার দেওয়া হয়েছে');
+    if (new Set(ids).size !== ids.length) throw new BadRequestException(tr('একই পণ্য দুবার দেওয়া হয়েছে', 'The same product appears twice'));
     return this.ds.transaction(async (em) => {
       const [from, to] = await Promise.all([em.findOne(Warehouse, { where: { id: b.fromWarehouseId, active: true } }), em.findOne(Warehouse, { where: { id: b.toWarehouseId, active: true } })]);
-      if (!from || !to) throw new BadRequestException('গুদাম পাওয়া যায়নি');
+      if (!from || !to) throw new BadRequestException(tr('গুদাম পাওয়া যায়নি', 'Warehouse not found'));
       const t = em.create(StockTransfer, { code: await nextDocCode(em, 'TR', b.date), date: b.date, fromWarehouse: from, toWarehouse: to, status: 'in_transit', note: b.note ?? null, createdBy: { id: u.id } as any });
       await em.save(t);
       const res = await this.stock.moveMany(em, b.items.map((i) => ({
@@ -90,26 +91,26 @@ export class TransfersController {
 
   @Perm('transfers.cancel') @Post(':id/cancel')
   async cancel(@Param('id', ParseIntPipe) id: number, @Body() body: any, @CurrentUser() u: AuthUser) {
-    const { reason } = parse(z.object({ reason: zs.text('বাতিলের কারণ', 500) }), body);
+    const { reason } = parse(z.object({ reason: zs.text(['বাতিলের কারণ', 'Reason for cancelling'], 500) }), body);
     return this.ds.transaction(async (em) => {
       const t = await this.lockTransfer(em, id);
-      if (t.status !== 'in_transit') throw new BadRequestException('শুধু পথে থাকা transfer বাতিল করা যায়');
+      if (t.status !== 'in_transit') throw new BadRequestException(tr('শুধু পথে থাকা transfer বাতিল করা যায়', 'Only in-transit transfers can be cancelled'));
       assertWarehouse(u, t.fromWarehouse.id);
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
       await this.stock.moveMany(em, t.items.map((i) => ({
         date: today, type: 'transfer_in' as const, variantId: i.variant.id, warehouseId: t.fromWarehouse.id, quantity: i.quantity, unitCost: i.unitCost,
-        refType: 'transfer', refId: t.id, refCode: t.code, note: `বাতিল: ${reason}`, userId: u.id,
+        refType: 'transfer', refId: t.id, refCode: t.code, note: `${tr('বাতিল', 'Cancelled')}: ${reason}`, userId: u.id,
       })));
-      await em.update(StockTransfer, t.id, { status: 'cancelled', note: [t.note, `বাতিল: ${reason}`].filter(Boolean).join('\n') });
+      await em.update(StockTransfer, t.id, { status: 'cancelled', note: [t.note, `${tr('বাতিল', 'Cancelled')}: ${reason}`].filter(Boolean).join('\n') });
       return { ok: true };
     });
   }
 
   private async doReceive(em: any, id: number, u: AuthUser, date: string) {
     const t = await this.lockTransfer(em, id);
-    if (t.status !== 'in_transit') throw new BadRequestException('এই transfer আগেই গ্রহণ বা বাতিল হয়েছে');
+    if (t.status !== 'in_transit') throw new BadRequestException(tr('এই transfer আগেই গ্রহণ বা বাতিল হয়েছে', 'This transfer has already been received or cancelled'));
     assertWarehouse(u, t.toWarehouse.id);
-    if (date < t.date) throw new BadRequestException('গ্রহণের তারিখ পাঠানোর আগের হতে পারে না');
+    if (date < t.date) throw new BadRequestException(tr('গ্রহণের তারিখ পাঠানোর আগের হতে পারে না', 'Receive date cannot be before the send date'));
     await this.stock.moveMany(em, t.items.map((i) => ({
       date, type: 'transfer_in' as const, variantId: i.variant.id, warehouseId: t.toWarehouse.id, quantity: i.quantity, unitCost: i.unitCost,
       refType: 'transfer', refId: t.id, refCode: t.code, userId: u.id,

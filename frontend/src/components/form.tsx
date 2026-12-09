@@ -7,6 +7,8 @@ import { cn, enDigits, today } from '@/lib/utils';
 import { Input, Label, Switch, Textarea, Checkbox } from './ui/core';
 import { Select, type Option } from './ui/overlay';
 import { Combobox } from './ui/combobox';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
 
 
 /** লেবেল + input + ভুল বার্তা */
@@ -85,10 +87,10 @@ export function NumberField<T extends FieldValues>({ form, name, label, hint, re
 
 export const MoneyField = <T extends FieldValues,>(p: Base<T>) => <NumberField {...p} prefix="৳" placeholder={p.placeholder ?? '0'} />;
 
-export function PhoneField<T extends FieldValues>({ form, name, label = "মোবাইল", hint, required, className, disabled }: Base<T>) {
+export function PhoneField<T extends FieldValues>({ form, name, label, hint, required, className, disabled }: Base<T>) {
   const id = useId(); const error = errOf(form, name);
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={className} htmlFor={id}>
+    <Field label={label ?? t(C.mobile)} error={error} hint={hint} required={required} className={className} htmlFor={id}>
       <div className="relative">
         <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input id={id} type="tel" inputMode="tel" placeholder="01XXXXXXXXX" className="num pl-9" disabled={disabled} aria-invalid={!!error || undefined}
@@ -98,10 +100,10 @@ export function PhoneField<T extends FieldValues>({ form, name, label = "মো�
   );
 }
 
-export function DateField<T extends FieldValues>({ form, name, label = 'তারিখ', hint, required, className, disabled, allowFuture }: Base<T> & { allowFuture?: boolean }) {
+export function DateField<T extends FieldValues>({ form, name, label, hint, required, className, disabled, allowFuture }: Base<T> & { allowFuture?: boolean }) {
   const id = useId(); const error = errOf(form, name);
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={className} htmlFor={id}>
+    <Field label={label ?? t(C.date)} error={error} hint={hint} required={required} className={className} htmlFor={id}>
       <Input id={id} type="date" max={allowFuture ? undefined : today()} disabled={disabled} aria-invalid={!!error || undefined} className="num" {...form.register(name)} />
     </Field>
   );

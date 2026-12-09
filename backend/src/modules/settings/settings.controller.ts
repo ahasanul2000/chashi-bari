@@ -8,15 +8,16 @@ import { nextSimpleCode } from '../../common/sequence';
 import { parse, zs } from '../../common/validation';
 import { CourierAccount, Lookup, Setting, Warehouse } from '../../entities';
 import { COURIER_PROVIDERS, DEFAULT_SETTINGS, LOOKUP_TYPES } from './registry';
+import { tr, trm, ze } from '../../common/i18n';
 
-const lookupSchema = z.object({ type: z.string(), label: zs.text('নাম', 80), sortOrder: z.coerce.number().int().optional(), active: z.boolean().optional() });
+const lookupSchema = z.object({ type: z.string(), label: zs.text(['নাম', 'Name'], 80), sortOrder: z.coerce.number().int().optional(), active: z.boolean().optional() });
 
 const MAX_LOGO = 300 * 1024;
 const settingSchemas: Record<string, z.ZodType> = {
   business: z.object({
-    name: zs.text('ব্যবসার নাম', 120), phone: zs.optText(40), email: zs.optText(120), address: zs.optText(500), website: zs.optText(200),
+    name: zs.text(['ব্যবসার নাম', 'Business name'], 120), phone: zs.optText(40), email: zs.optText(120), address: zs.optText(500), website: zs.optText(200),
     // SVG-এ script থাকতে পারে, তাই শুধু PNG/JPEG/WebP
-    logo: z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Logo PNG, JPG বা WebP হতে হবে').max(Math.ceil(MAX_LOGO * 1.37), 'Logo ৩০০ KB-এর ছোট হতে হবে').nullable().optional(),
+    logo: z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, ze('Logo PNG, JPG বা WebP হতে হবে', 'Logo must be PNG, JPG or WebP')).max(Math.ceil(MAX_LOGO * 1.37), ze('Logo ৩০০ KB-এর ছোট হতে হবে', 'Logo must be smaller than 300 KB')).nullable().optional(),
   }),
   invoice: z.object({
     paperSize: z.enum(['A4', 'A5', 'thermal80']), footerNote: zs.optText(500),
@@ -36,7 +37,7 @@ export class SettingsController {
 
   // ───── Dynamic তালিকা ─────
   /** সব logged-in user dropdown-এর জন্য পড়তে পারে */
-  @Get('lookups/types') types() { return LOOKUP_TYPES.map(({ type, label }) => ({ type, label })); }
+  @Get('lookups/types') types() { return LOOKUP_TYPES.map(({ type, label }) => ({ type, label: trm(label) })); }
 
   @Get('lookups')
   listLookups(@Query('type') type?: string, @Query('all') all?: string) {
@@ -46,8 +47,8 @@ export class SettingsController {
   @Perm('settings.lists') @Post('lookups')
   async createLookup(@Body() body: any) {
     const b = parse(lookupSchema, body);
-    if (!LOOKUP_TYPES.some((t) => t.type === b.type)) throw new BadRequestException('তালিকার ধরন ঠিক নেই');
-    if (await this.lookups.findOne({ where: { type: b.type, label: b.label } })) throw new ConflictException(`"${b.label}" আগে থেকেই আছে`);
+    if (!LOOKUP_TYPES.some((t) => t.type === b.type)) throw new BadRequestException(tr('তালিকার ধরন ঠিক নেই', 'Invalid list type'));
+    if (await this.lookups.findOne({ where: { type: b.type, label: b.label } })) throw new ConflictException(tr(`"${b.label}" আগে থেকেই আছে`, `"${b.label}" already exists`));
     return this.lookups.save(this.lookups.create({ ...b, sortOrder: b.sortOrder ?? 0, active: b.active ?? true }));
   }
 
@@ -56,7 +57,7 @@ export class SettingsController {
     const l = await this.lookups.findOne({ where: { id } });
     if (!l) throw new NotFoundException();
     const b = parse(lookupSchema.partial(), body);
-    if (b.label && b.label !== l.label && (await this.lookups.findOne({ where: { type: l.type, label: b.label } }))) throw new ConflictException(`"${b.label}" আগে থেকেই আছে`);
+    if (b.label && b.label !== l.label && (await this.lookups.findOne({ where: { type: l.type, label: b.label } }))) throw new ConflictException(tr(`"${b.label}" আগে থেকেই আছে`, `"${b.label}" already exists`));
     Object.assign(l, { label: b.label ?? l.label, sortOrder: b.sortOrder ?? l.sortOrder, active: b.active ?? l.active });
     return this.lookups.save(l);
   }
@@ -67,7 +68,7 @@ export class SettingsController {
     const used = await this.ds.query(
       `SELECT (SELECT COUNT(*) FROM product WHERE "categoryId" = $1 OR "unitId" = $1) + (SELECT COUNT(*) FROM supplier_payment WHERE "methodId" = $1)
             + (SELECT COUNT(*) FROM customer WHERE "sourceId" = $1 OR "customerTypeId" = $1) AS n`, [id]);
-    if (Number(used[0].n) > 0) throw new ConflictException('এটা ব্যবহার হয়েছে, মোছা যাবে না। বন্ধ করে দিন।');
+    if (Number(used[0].n) > 0) throw new ConflictException(tr('এটা ব্যবহার হয়েছে, মোছা যাবে না। বন্ধ করে দিন।', 'This is in use and cannot be deleted. Deactivate it instead.'));
     await this.lookups.delete(id);
     return { ok: true };
   }
@@ -97,7 +98,7 @@ export class SettingsController {
 
   @Perm('warehouses.manage') @Post('warehouses')
   async createWarehouse(@Body() body: any) {
-    const b = parse(z.object({ name: zs.text('গুদামের নাম', 80), address: zs.optText(500), isDefault: z.boolean().optional() }), body);
+    const b = parse(z.object({ name: zs.text(['গুদামের নাম', 'Warehouse name'], 80), address: zs.optText(500), isDefault: z.boolean().optional() }), body);
     return this.ds.transaction(async (em) => {
       if (b.isDefault) await em.update(Warehouse, {}, { isDefault: false });
       const count = await em.count(Warehouse);
@@ -108,14 +109,14 @@ export class SettingsController {
 
   @Perm('warehouses.manage') @Put('warehouses/:id')
   async updateWarehouse(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    const b = parse(z.object({ name: zs.text('গুদামের নাম', 80).optional(), address: zs.optText(500), isDefault: z.boolean().optional(), active: z.boolean().optional() }), body);
+    const b = parse(z.object({ name: zs.text(['গুদামের নাম', 'Warehouse name'], 80).optional(), address: zs.optText(500), isDefault: z.boolean().optional(), active: z.boolean().optional() }), body);
     return this.ds.transaction(async (em) => {
       const w = await em.findOne(Warehouse, { where: { id } });
       if (!w) throw new NotFoundException();
       if (b.active === false) {
-        if (w.isDefault) throw new BadRequestException('Default গুদাম বন্ধ করা যাবে না; আগে অন্য গুদামকে default করুন');
+        if (w.isDefault) throw new BadRequestException(tr('Default গুদাম বন্ধ করা যাবে না; আগে অন্য গুদামকে default করুন', 'The default warehouse cannot be deactivated; make another warehouse the default first'));
         const [{ n }] = await em.query(`SELECT COUNT(*)::int AS n FROM stock_level WHERE "warehouseId" = $1 AND "onHand" <> 0`, [id]);
-        if (n > 0) throw new BadRequestException('এই গুদামে এখনো মাল আছে। আগে transfer করে খালি করুন।');
+        if (n > 0) throw new BadRequestException(tr('এই গুদামে এখনো মাল আছে। আগে transfer করে খালি করুন।', 'This warehouse still has stock. Transfer it out first.'));
       }
       if (b.isDefault) await em.update(Warehouse, {}, { isDefault: false });
       Object.assign(w, { name: b.name ?? w.name, address: b.address !== undefined ? b.address : w.address, active: b.active ?? w.active, isDefault: b.isDefault ?? w.isDefault });
@@ -124,7 +125,7 @@ export class SettingsController {
   }
 
   // ───── Courier account ─────
-  @Perm('couriers.manage') @Get('couriers/providers') providers() { return COURIER_PROVIDERS; }
+  @Perm('couriers.manage') @Get('couriers/providers') providers() { return COURIER_PROVIDERS.map((p) => ({ ...p, label: trm(p.label) })); }
 
   @Perm('couriers.manage') @Get('couriers')
   async listCouriers() {
@@ -149,7 +150,7 @@ export class SettingsController {
     return this.ds.transaction(async (em) => {
       const c = await em.createQueryBuilder(CourierAccount, 'c').addSelect('c.credentials').where('c.id = :id', { id }).getOne();
       if (!c) throw new NotFoundException();
-      if (b.provider && b.provider !== c.provider) throw new BadRequestException('Courier-এর ধরন বদলানো যাবে না; নতুন account যোগ করুন');
+      if (b.provider && b.provider !== c.provider) throw new BadRequestException(tr('Courier-এর ধরন বদলানো যাবে না; নতুন account যোগ করুন', 'The courier type cannot be changed; add a new account instead'));
       if (b.isDefault) await em.update(CourierAccount, {}, { isDefault: false });
       const old = decryptJson<Record<string, string>>(c.credentials) ?? {};
       const merged = { ...old };
@@ -168,17 +169,17 @@ export class SettingsController {
 
   private courierBody(body: any, creating: boolean) {
     const schema = z.object({
-      provider: z.string(), name: zs.text('Account-এর নাম', 80), note: zs.optText(500),
+      provider: z.string(), name: zs.text(['Account-এর নাম', 'Account name'], 80), note: zs.optText(500),
       active: z.boolean().optional(), isDefault: z.boolean().optional(),
       credentials: z.record(z.string(), z.string().max(500)).optional(),
     });
     const b = parse(creating ? schema : schema.partial(), body);
     const prov = COURIER_PROVIDERS.find((p) => p.key === (b.provider ?? undefined));
-    if (creating && !prov) throw new BadRequestException('Courier বাছুন');
+    if (creating && !prov) throw new BadRequestException(tr('Courier বাছুন', 'Select a courier'));
     if (b.credentials && prov) {
       const allowed = prov.fields.map((f) => f.key);
       b.credentials = Object.fromEntries(Object.entries(b.credentials).filter(([k]) => allowed.includes(k)).map(([k, v]) => [k, v.trim()]));
-      if (creating) for (const f of prov.fields) if (!b.credentials[f.key]) throw new BadRequestException(`${f.label} দিন`);
+      if (creating) for (const f of prov.fields) if (!b.credentials[f.key]) throw new BadRequestException(tr(`${f.label} দিন`, `${f.label} is required`));
     }
     return b;
   }
@@ -188,6 +189,6 @@ export class SettingsController {
     const creds = decryptJson<Record<string, string>>(c.credentials) ?? {};
     const shown = Object.fromEntries((prov?.fields ?? []).map((f) => [f.key, creds[f.key] ? (f.secret ? mask(creds[f.key]) : creds[f.key]) : '']));
     const { credentials, ...rest } = c;
-    return { ...rest, providerLabel: prov?.label ?? c.provider, credentials: shown };
+    return { ...rest, providerLabel: prov ? trm(prov.label) : c.provider, credentials: shown };
   }
 }

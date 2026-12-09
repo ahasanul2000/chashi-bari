@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { User } from '../entities';
 import { ALL_PERMISSIONS } from '../permissions';
 import { AuthUser } from './decorators';
+import { tr, ze } from '../common/i18n';
 
 export function toAuthUser(user: User): AuthUser {
   const isOwner = user.roles.some((r) => r.isOwner);
@@ -30,19 +31,19 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest();
     const header: string = req.headers['authorization'] || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) throw new UnauthorizedException('Login করুন');
+    if (!token) throw new UnauthorizedException(tr('Login করুন', 'Please log in'));
     let payload: any;
-    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException('Session শেষ, আবার login করুন'); }
+    try { payload = await this.jwt.verifyAsync(token); } catch { throw new UnauthorizedException(tr('Session শেষ, আবার login করুন', 'Session expired, please log in again')); }
 
     const user = await this.users.findOne({ where: { id: payload.sub } });
-    if (!user || !user.active) throw new UnauthorizedException('এই user বন্ধ বা নেই');
+    if (!user || !user.active) throw new UnauthorizedException(tr('এই user বন্ধ বা নেই', 'This user is inactive or does not exist'));
     const au = toAuthUser(user);
     req.user = au;
 
     const required = this.reflector.getAllAndOverride<string[]>('perms', targets);
-    if (required?.length && !required.every((p) => au.permissions.includes(p))) throw new ForbiddenException('এই কাজের অনুমতি নেই');
+    if (required?.length && !required.every((p) => au.permissions.includes(p))) throw new ForbiddenException(tr('এই কাজের অনুমতি নেই', 'You do not have permission to do this'));
     const any = this.reflector.getAllAndOverride<string[]>('anyPerms', targets);
-    if (any?.length && !any.some((p) => au.permissions.includes(p))) throw new ForbiddenException('এই কাজের অনুমতি নেই');
+    if (any?.length && !any.some((p) => au.permissions.includes(p))) throw new ForbiddenException(tr('এই কাজের অনুমতি নেই', 'You do not have permission to do this'));
     return true;
   }
 }

@@ -10,31 +10,33 @@ import { cn } from '@/lib/utils';
 import { Button } from './ui/core';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/overlay';
 import { ChangePasswordDialog } from '@/pages/Account';
+import { t, useLang, type Msg } from '@/i18n';
+import { C, L } from '@/i18n/common';
 
-interface NavItem { to: string; label: string; icon: LucideIcon; perm?: string[] }
-const NAV: { label: string; items: NavItem[] }[] = [
-  { label: '', items: [{ to: '/', label: 'ড্যাশবোর্ড', icon: LayoutDashboard, perm: ['dashboard.view'] }] },
+interface NavItem { to: string; label: Msg; icon: LucideIcon; perm?: string[] }
+const NAV: { label: Msg | null; items: NavItem[] }[] = [
+  { label: null, items: [{ to: '/', label: L.navDashboard, icon: LayoutDashboard, perm: ['dashboard.view'] }] },
   {
-    label: 'পণ্য ও স্টক', items: [
-      { to: '/products', label: 'পণ্য', icon: Package, perm: ['products.view'] },
-      { to: '/stock', label: 'স্টক', icon: Boxes, perm: ['stock.view'] },
-      { to: '/transfers', label: 'গুদাম বদল', icon: ArrowLeftRight, perm: ['transfers.view'] },
+    label: L.navGroupCatalog, items: [
+      { to: '/products', label: L.navProducts, icon: Package, perm: ['products.view'] },
+      { to: '/stock', label: L.navStock, icon: Boxes, perm: ['stock.view'] },
+      { to: '/transfers', label: L.navTransfers, icon: ArrowLeftRight, perm: ['transfers.view'] },
     ],
   },
   {
-    label: 'কেনা', items: [
-      { to: '/purchases', label: 'কেনা', icon: ShoppingBasket, perm: ['purchases.view'] },
-      { to: '/suppliers', label: 'Supplier', icon: Truck, perm: ['suppliers.view'] },
-      { to: '/supplier-payments', label: 'Supplier পরিশোধ', icon: HandCoins, perm: ['suppliers.balance'] },
+    label: L.navGroupPurchase, items: [
+      { to: '/purchases', label: L.navPurchases, icon: ShoppingBasket, perm: ['purchases.view'] },
+      { to: '/suppliers', label: L.navSuppliers, icon: Truck, perm: ['suppliers.view'] },
+      { to: '/supplier-payments', label: L.navSupplierPayments, icon: HandCoins, perm: ['suppliers.balance'] },
     ],
   },
-  { label: 'বিক্রি', items: [{ to: '/customers', label: 'Customer', icon: Users, perm: ['customers.view'] }] },
+  { label: L.navGroupSales, items: [{ to: '/customers', label: L.navCustomers, icon: Users, perm: ['customers.view'] }] },
   {
-    label: 'পরিচালনা', items: [
-      { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.lists', 'settings.business', 'warehouses.manage', 'couriers.manage'] },
-      { to: '/staff', label: 'Staff', icon: UserCog, perm: ['users.manage'] },
-      { to: '/roles', label: 'Role ও অনুমতি', icon: ShieldCheck, perm: ['roles.manage'] },
-      { to: '/audit', label: 'কাজের লগ', icon: ClipboardList, perm: ['audit.view'] },
+    label: L.navGroupAdmin, items: [
+      { to: '/settings', label: L.navSettings, icon: Settings, perm: ['settings.lists', 'settings.business', 'warehouses.manage', 'couriers.manage'] },
+      { to: '/staff', label: L.navStaff, icon: UserCog, perm: ['users.manage'] },
+      { to: '/roles', label: L.navRoles, icon: ShieldCheck, perm: ['roles.manage'] },
+      { to: '/audit', label: L.navAudit, icon: ClipboardList, perm: ['audit.view'] },
     ],
   },
 ];
@@ -65,7 +67,7 @@ function Brand() {
       </span>
       <span className="leading-tight">
         <span className="block text-[15px] font-semibold text-white">Chashi Bari</span>
-        <span className="block text-[11px] text-sidebar-muted">ব্যবসা পরিচালনা</span>
+        <span className="block text-[11px] text-sidebar-muted">{t(L.brandTag)}</span>
       </span>
     </Link>
   );
@@ -79,8 +81,8 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         const items = g.items.filter((i) => !i.perm || canAny(...i.perm));
         if (!items.length) return null;
         return (
-          <div key={g.label || 'home'}>
-            {g.label && <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted/80">{g.label}</div>}
+          <div key={g.label?.[1] ?? 'home'}>
+            {g.label && <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted/80">{t(g.label)}</div>}
             <ul className="space-y-0.5">
               {items.map((i) => (
                 <li key={i.to}>
@@ -90,7 +92,7 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
                     {({ isActive }) => (<>
                       {isActive && <span className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-sidebar-active" />}
                       <i.icon className={cn('size-[18px] shrink-0', isActive ? 'text-sidebar-active' : 'text-sidebar-muted group-hover:text-sidebar-foreground')} />
-                      {i.label}
+                      {t(i.label)}
                     </>)}
                   </NavLink>
                 </li>
@@ -123,9 +125,9 @@ function UserMenu() {
         </MenuTrigger>
         <MenuContent className="w-56">
           <MenuLabel>@{me.username}</MenuLabel>
-          <MenuItem onSelect={() => setPw(true)}><KeyRound />Password বদলান</MenuItem>
+          <MenuItem onSelect={() => setPw(true)}><KeyRound />{t(L.changePassword)}</MenuItem>
           <MenuSeparator />
-          <MenuItem danger onSelect={() => { logout(); nav('/login'); }}><LogOut />বের হন</MenuItem>
+          <MenuItem danger onSelect={() => { logout(); nav('/login'); }}><LogOut />{t(L.logout)}</MenuItem>
         </MenuContent>
       </Menu>
       <ChangePasswordDialog open={pw} onOpenChange={setPw} />
@@ -151,8 +153,8 @@ export function AppLayout() {
         <D.Portal>
           <D.Overlay className="fixed inset-0 z-40 bg-black/50 lg:hidden" />
           <D.Content className="fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar shadow-xl animate-in lg:hidden">
-            <D.Title className="sr-only">মেনু</D.Title>
-            <D.Description className="sr-only">পাতা বাছুন</D.Description>
+            <D.Title className="sr-only">{t(L.menu)}</D.Title>
+            <D.Description className="sr-only">{t(L.choosePage)}</D.Description>
             <div className="flex h-15 items-center border-b border-white/5 px-3"><Brand /></div>
             <SideNav onNavigate={() => setMobile(false)} />
           </D.Content>
@@ -161,15 +163,31 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print flex h-15 shrink-0 items-center gap-2 border-b bg-card/80 px-4 backdrop-blur lg:px-6">
-          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobile(true)} aria-label="মেনু"><MenuIcon /></Button>
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobile(true)} aria-label={t(L.menu)}><MenuIcon /></Button>
           <div className="flex-1" />
-          <Button variant="ghost" size="icon" onClick={theme.toggle} aria-label={theme.dark ? 'আলো মোড' : 'অন্ধকার মোড'}>{theme.dark ? <Sun /> : <Moon />}</Button>
+          <LangSwitch />
+          <Button variant="ghost" size="icon" onClick={theme.toggle} aria-label={t(theme.dark ? L.lightMode : L.darkMode)}>{theme.dark ? <Sun /> : <Moon />}</Button>
           <UserMenu />
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1400px] px-4 py-6 lg:px-8 lg:py-8"><Outlet /></div>
         </main>
       </div>
+    </div>
+  );
+}
+
+/** বাংলা ⇄ English — দুই অংশের বোতাম, এখনকারটা গাঢ় */
+export function LangSwitch({ className }: { className?: string }) {
+  const { lang, setLang } = useLang();
+  return (
+    <div role="group" aria-label={t(L.language)} className={cn('inline-flex h-8 items-center rounded-lg border bg-card p-0.5 text-xs font-medium', className)}>
+      {(['bn', 'en'] as const).map((l) => (
+        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
+          className={cn('h-full rounded-md px-2.5 transition-colors', lang === l ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+          {l === 'bn' ? 'বাংলা' : 'EN'}
+        </button>
+      ))}
     </div>
   );
 }
@@ -181,7 +199,7 @@ export function PageHeader({ title, description, actions, back, badge }: { title
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {back && (
-          <Link to={back} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />ফিরে যান</Link>
+          <Link to={back} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />{t(C.back)}</Link>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
@@ -211,8 +229,8 @@ export function NoAccess() {
   return (
     <div className="flex flex-col items-center justify-center py-24 text-center">
       <div className="mb-4 flex size-14 items-center justify-center rounded-full bg-muted"><ShieldCheck className="size-6 text-muted-foreground" /></div>
-      <h2 className="text-lg font-semibold">এই পাতা দেখার অনুমতি নেই</h2>
-      <p className="mt-1 max-w-sm text-sm text-muted-foreground">দরকার হলে মালিক বা Manager-কে আপনার role-এ অনুমতি দিতে বলুন।</p>
+      <h2 className="text-lg font-semibold">{t(L.noAccessTitle)}</h2>
+      <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t(L.noAccessHint)}</p>
     </div>
   );
 }

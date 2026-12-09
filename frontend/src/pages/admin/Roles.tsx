@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/layout';
 import { Badge, Button, Card, Checkbox, Input, Label, Skeleton, Textarea, Tip } from '@/components/ui/core';
 import { useConfirm } from '@/components/ui/overlay';
+import { t } from '@/i18n';
+import { C } from '@/i18n/common';
+import { AD } from '@/i18n/admin';
 
 export default function Roles() {
   const roles = useQuery({ queryKey: ['/roles'], queryFn: () => get<Role[]>('/roles') });
@@ -19,8 +22,8 @@ export default function Roles() {
 
   return (
     <>
-      <PageHeader title="Role ও অনুমতি" description="নিজের মত role বানান — কে কী দেখবে আর কী করতে পারবে"
-        actions={<Button onClick={() => setSelected('new')}><Plus />নতুন role</Button>} />
+      <PageHeader title={t(AD.rolesTitle)} description={t(AD.rolesDesc)}
+        actions={<Button onClick={() => setSelected('new')}><Plus />{t(AD.newRole)}</Button>} />
       <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
         <Card className="h-fit p-1.5">
           {roles.isLoading && <Skeleton className="h-48" />}
@@ -34,12 +37,12 @@ export default function Roles() {
                 <span className="block truncate text-sm font-medium">{r.name}</span>
                 <span className="flex gap-3 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1"><Users className="size-3" />{r.userCount ?? 0}</span>
-                  <span>{r.isOwner ? 'সব অনুমতি' : `${r.permissions.length}টা অনুমতি`}</span>
+                  <span>{t(r.isOwner ? AD.allPerms : AD.permCount(r.permissions.length))}</span>
                 </span>
               </span>
             </button>
           ))}
-          {selected === 'new' && <div className="flex items-center gap-3 rounded-lg bg-secondary px-3 py-2.5 text-sm font-medium"><Plus className="size-4" />নতুন role</div>}
+          {selected === 'new' && <div className="flex items-center gap-3 rounded-lg bg-secondary px-3 py-2.5 text-sm font-medium"><Plus className="size-4" />{t(AD.newRole)}</div>}
         </Card>
         {groups.data && (selected === 'new' || role) && (
           <RoleEditor key={selected} role={role ?? null} groups={groups.data} onSaved={(id) => setSelected(id)} onDeleted={() => setSelected(null)} />
@@ -76,22 +79,22 @@ function RoleEditor({ role, groups, onSaved, onDeleted }: { role: Role | null; g
   const toggleGroup = (g: PermGroup, on: boolean) => setPerms((s) => { const n = new Set(s); g.items.forEach((i) => (on ? n.add(i.key) : n.delete(i.key))); return n; });
 
   const save = async () => {
-    if (!name.trim()) return setNameErr('Role-এর নাম দিন');
+    if (!name.trim()) return setNameErr(t(AD.roleNameRequired));
     setBusy(true);
     try {
       const body = { name: name.trim(), description: desc || null, permissions: [...perms] };
       const r = role ? await put<Role>(`/roles/${role.id}`, body) : await post<Role>('/roles', body);
       await invalidate('/roles', '/users');
-      toast.success(role ? 'Role হালনাগাদ হয়েছে — staff পরের কাজ থেকেই নতুন অনুমতি পাবে' : 'Role তৈরি হয়েছে');
+      toast.success(t(role ? AD.roleUpdated : AD.roleCreated));
       onSaved(r.id);
     } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
   const copy = async () => {
-    try { const r = await post<Role>(`/roles/${role!.id}/copy`); await invalidate('/roles'); toast.success(`"${r.name}" তৈরি হয়েছে`); onSaved(r.id); } catch (e) { toast.error(errMsg(e)); }
+    try { const r = await post<Role>(`/roles/${role!.id}/copy`); await invalidate('/roles'); toast.success(t(AD.createdX(r.name))); onSaved(r.id); } catch (e) { toast.error(errMsg(e)); }
   };
   const remove = async () => {
-    if (!(await confirm({ title: `"${role!.name}" মুছবেন?`, description: 'কোনো staff এই role-এ থাকলে মোছা যাবে না।', tone: 'danger', confirmText: 'মুছুন' }))) return;
-    try { await del(`/roles/${role!.id}`); await invalidate('/roles'); toast.success('মুছে ফেলা হয়েছে'); onDeleted(); } catch (e) { toast.error(errMsg(e)); }
+    if (!(await confirm({ title: t(AD.deleteX(role!.name)), description: t(AD.roleDeleteHint), tone: 'danger', confirmText: t(C.delete) }))) return;
+    try { await del(`/roles/${role!.id}`); await invalidate('/roles'); toast.success(t(AD.deleted)); onDeleted(); } catch (e) { toast.error(errMsg(e)); }
   };
 
   return (
@@ -99,24 +102,24 @@ function RoleEditor({ role, groups, onSaved, onDeleted }: { role: Role | null; g
       <div className="flex flex-wrap items-start justify-between gap-4 border-b p-5">
         <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[16rem_1fr]">
           <div className="space-y-1.5">
-            <Label htmlFor="rn">Role-এর নাম <span className="text-destructive">*</span></Label>
-            <Input id="rn" value={name} onChange={(e) => { setName(e.target.value); setNameErr(''); }} disabled={owner} aria-invalid={!!nameErr || undefined} placeholder="যেমন: দোকানের বিক্রেতা" />
+            <Label htmlFor="rn">{t(AD.roleName)} <span className="text-destructive">*</span></Label>
+            <Input id="rn" value={name} onChange={(e) => { setName(e.target.value); setNameErr(''); }} disabled={owner} aria-invalid={!!nameErr || undefined} placeholder={t(AD.roleNamePlaceholder)} />
             {nameErr && <p className="text-xs text-destructive">{nameErr}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="rd">বিবরণ</Label>
-            <Textarea id="rd" value={desc} onChange={(e) => setDesc(e.target.value)} disabled={owner} rows={1} className="min-h-9" placeholder="এই role কার জন্য" />
+            <Label htmlFor="rd">{t(AD.description)}</Label>
+            <Textarea id="rd" value={desc} onChange={(e) => setDesc(e.target.value)} disabled={owner} rows={1} className="min-h-9" placeholder={t(AD.descPlaceholder)} />
           </div>
         </div>
         <div className="flex gap-2 pt-6">
-          {role && !owner && <Tip content="মুছুন"><Button variant="ghost" size="icon" onClick={remove} aria-label="মুছুন"><Trash2 className="text-destructive" /></Button></Tip>}
-          {role && <Button variant="outline" onClick={copy}><Copy />কপি</Button>}
-          {!owner && <Button onClick={save} loading={busy} disabled={!dirty}><Save />সংরক্ষণ</Button>}
+          {role && !owner && <Tip content={t(C.delete)}><Button variant="ghost" size="icon" onClick={remove} aria-label={t(C.delete)}><Trash2 className="text-destructive" /></Button></Tip>}
+          {role && <Button variant="outline" onClick={copy}><Copy />{t(AD.copy)}</Button>}
+          {!owner && <Button onClick={save} loading={busy} disabled={!dirty}><Save />{t(C.save)}</Button>}
         </div>
       </div>
 
       {owner ? (
-        <div className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><Crown className="size-5 text-violet-600" />Owner সব কিছু করতে পারে — এর অনুমতি বদলানো যায় না। কাছাকাছি role লাগলে "কপি" করে বদলান।</div>
+        <div className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><Crown className="size-5 text-violet-600" />{t(AD.ownerNote)}</div>
       ) : (
         <div className="divide-y">
           {groups.map((g) => {
@@ -136,7 +139,7 @@ function RoleEditor({ role, groups, onSaved, onDeleted }: { role: Role | null; g
                         <Checkbox checked={checked} onCheckedChange={(c) => toggle(i.key, c === true)} />
                         {i.key.endsWith('.view') && <Eye className="size-3.5 text-muted-foreground" />}
                         {i.label}
-                        {i.sensitive && <Tip content="গোপন তথ্য — বুঝে দিন"><Badge tone="amber" className="px-1.5 py-0">গোপন</Badge></Tip>}
+                        {i.sensitive && <Tip content={t(AD.sensitiveTip)}><Badge tone="amber" className="px-1.5 py-0">{t(C.secret)}</Badge></Tip>}
                       </label>
                     );
                   })}
