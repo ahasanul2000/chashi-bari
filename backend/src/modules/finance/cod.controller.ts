@@ -11,10 +11,10 @@ import { CourierAccount, CourierPayout, CourierPayoutItem, Setting } from '../..
 import { DEFAULT_SETTINGS } from '../settings/registry';
 
 /** courier-এর কাছে প্রতিটা শেষ হওয়া অর্ডারের নিট পাওনা (SQL-এ, order-math.courierNet-এর সমান) */
-const NET_SQL = `CASE WHEN o.status IN ('delivered', 'partial') THEN COALESCE(o."codCollected", 0) - o."courierCharge" - o."codCharge" - o."returnCharge"
+export const NET_SQL = `CASE WHEN o.status IN ('delivered', 'partial') THEN COALESCE(o."codCollected", 0) - o."courierCharge" - o."codCharge" - o."returnCharge"
                       WHEN o.status = 'returned' THEN -(o."courierCharge" + o."returnCharge") ELSE 0 END`;
 /** এখনো কোনো (চালু) payout-এ ধরা হয়নি */
-const UNSETTLED_SQL = `NOT EXISTS (SELECT 1 FROM courier_payout_item i JOIN courier_payout p ON p.id = i."payoutId" WHERE i."orderId" = o.id AND p."voidedAt" IS NULL)`;
+export const UNSETTLED_SQL = `NOT EXISTS (SELECT 1 FROM courier_payout_item i JOIN courier_payout p ON p.id = i."payoutId" WHERE i."orderId" = o.id AND p."voidedAt" IS NULL)`;
 
 @Controller('cod')
 export class CodController {

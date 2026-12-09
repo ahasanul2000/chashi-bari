@@ -25,6 +25,10 @@ import { CustomerPaymentsController } from './modules/sales/customer-payments.co
 import { OrdersController } from './modules/sales/orders.controller';
 import { OrdersService } from './modules/sales/orders.service';
 import { ZonesController } from './modules/sales/zones.controller';
+import { CourierController, CourierWebhookController } from './modules/courier/courier.controller';
+import { CourierService } from './modules/courier/courier.service';
+import { SmsController } from './modules/sms/sms.controller';
+import { SmsService } from './modules/sms/sms.service';
 
 @Module({
   imports: [
@@ -46,7 +50,8 @@ import { ZonesController } from './modules/sales/zones.controller';
     ProductsController, StockController, TransfersController,
     SuppliersController, SupplierPaymentsController, PurchasesController, CustomersController,
     OrdersController, CustomerPaymentsController, ZonesController, AccountsController, AccountTransfersController, ExpensesController, CodController, ReportsController,
+    CourierController, CourierWebhookController, SmsController,
   ],
-  providers: [StockService, OrdersService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
+  providers: [StockService, OrdersService, CourierService, SmsService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
 })
 export class AppModule {}

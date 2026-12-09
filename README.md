@@ -1,6 +1,6 @@
 # Chashi Bari — ব্যবসা পরিচালনা (Admin Panel)
 
-**এখন পর্যন্ত (Phase 3):** অনলাইন অর্ডার (confirm → pack → ship → delivered/return), দোকানে বিক্রি (POS), wholesale ও বাকিতে বিক্রি, invoice/label/receipt ছাপা, COD ও courier payout মেলানো, খরচ, টাকার account (Cash, bKash, ব্যাংক), লাভ-ক্ষতি ও অন্যান্য report। সাথে Phase 2-এর সব: পণ্য ও size, একাধিক গুদামের stock, transfer, কেনা ও supplier-এর হিসাব, customer, settings, নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English।
+**এখন পর্যন্ত (Phase 4):** Steadfast, Pathao, RedX-এ এক click-এ বা একসাথে অনেক parcel পাঠানো, courier-এর status নিজে থেকে (webhook ও প্রতি ঘণ্টায় খোঁজ), courier-এর হিসাব থেকে payout মেলানো, customer-কে SMS (অর্ডার নিশ্চিত, পাঠানো, পৌঁছানো) ও SMS-এর খাতা। সাথে Phase 3-এর সব: অনলাইন অর্ডার (confirm → pack → ship → delivered/return), দোকানে বিক্রি (POS), wholesale ও বাকিতে বিক্রি, invoice/label/receipt ছাপা, COD ও courier payout মেলানো, খরচ, টাকার account (Cash, bKash, ব্যাংক), লাভ-ক্ষতি ও অন্যান্য report। সাথে Phase 2-এর সব: পণ্য ও size, একাধিক গুদামের stock, transfer, কেনা ও supplier-এর হিসাব, customer, settings, নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English।
 
 | অংশ | প্রযুক্তি |
 |---|---|
@@ -32,7 +32,7 @@
 
 ```sh
 cd backend
-npm test          # stock, গড় দাম, transfer, কেনা, অর্ডারের পুরো চক্র, COD, বাকি, account, লাভ-ক্ষতি — আলাদা test database-এ (DB_NAME_test)
+npm test          # stock, গড় দাম, transfer, কেনা, অর্ডারের পুরো চক্র, COD, বাকি, account, লাভ-ক্ষতি, courier API ও SMS (নকল courier server দিয়ে) — আলাদা test database-এ (DB_NAME_test)
 npm run smoke     # চালু server-এর উপর পুরো API একবার ঘুরে দেখে (dev database-এ নমুনা তথ্য তৈরি করে)
 ```
 
@@ -67,6 +67,32 @@ Server চালু হলে বাকি migration নিজে থেকে �
 - **লাভ-ক্ষতি** = বিক্রি + রাখা advance − বিক্রি হওয়া মালের ক্রয় মূল্য − courier/COD charge − packaging − return-এর ক্ষতি − খরচ (transfer charge সহ) − নষ্ট/সমন্বয়ে stock-এর ক্ষতি।
 - **নম্বর** — `CB-2612-0001` (অনলাইন অর্ডার), `PS-…` (দোকান), `WH-…` (wholesale), `CP-…` (customer-এর টাকা), `CO-…` (courier payout), `EX-…` (খরচ), `AT-…` (account transfer), `PU-…` (কেনা), `TR-…` (transfer), `SP-…` (supplier payment), `OS/WS/ADJ-…` (stock ঠিক করা)। মাস অনুযায়ী নতুন করে গোনা শুরু।
 
+## Courier API ও SMS
+
+**Courier যোগ করা:** Settings → Courier account → নতুন account। ধরন (Steadfast / Pathao / RedX / অন্যান্য-হাতে), নাম আর key দিন, তারপর **"যোগাযোগ যাচাই"** চাপুন। একই courier-এর একাধিক account চলে। Key `CREDENTIALS_KEY` দিয়ে encrypt হয়ে থাকে, কখনো পুরোটা দেখায় না।
+
+| Courier | যা লাগে | এলাকা |
+|---|---|---|
+| Steadfast | API Key, Secret Key (merchant panel → API) | লাগে না |
+| Pathao | Client ID/Secret, merchant email/password, Store ID | ঐচ্ছিক (city → zone → area); না দিলে ঠিকানা থেকে Pathao নিজে বোঝে |
+| RedX | API Token | লাগবেই (RedX-এর এলাকা); customer-এর জন্য একবার বাছলে পরের বার নিজে বসে |
+
+Pathao ও RedX-এর "Sandbox" চালু করলে পরীক্ষার server-এ যায়।
+
+**পাঠানো:** অর্ডারের পাতায় **"Steadfast-এ পাঠান"**, বা তালিকায় অনেক অর্ডার বেছে **"Courier-এ পাঠান"**। Courier-এ parcel তৈরি হলে tracking নম্বর বসে, অর্ডার Shipped হয়। COD = মোট বিল − advance। একটা অর্ডারে ভুল হলে (যেমন ফোন নম্বর ভুল) শুধু সেটাই আটকায়, বাকিগুলো যায়। যে courier-এর API নেই, সেখানে আগের মতো হাতে tracking লিখে Ship।
+
+**Status নিজে থেকে:** দুইভাবে আসে, একই status দুবার এলে একবারই হিসাব হয়:
+- **Webhook** (সবচেয়ে দ্রুত): courier account-এর পাতায় দেখানো URL আর token courier-এর panel-এ বসান। URL-এর token-টাই চাবি; ফাঁস হলে "নতুন token" চাপুন।
+- **প্রতি ঘণ্টায় খোঁজ** (`COURIER_SYNC_MINUTES`, 0 = বন্ধ), বা অর্ডারে/তালিকায় "Status আনুন"।
+
+Delivered এলে অর্ডার নিজে delivered হয় (courier যা আদায় ও charge বলে, তাই বসে); বাতিল/ফেরত এলে Returned। **আংশিক delivery, আটকে থাকা বা অমিল** হলে নিজে বদলায় না, অর্ডারে সতর্কতা ওঠে ("দেখা দরকার" তালিকা, dashboard)। মানুষ ঠিক করলে সতর্কতা সরে যায়।
+
+**Payout মেলানো:** COD পাতায় payout লেখার সময় courier-এর হিসাবের লেখা (tracking/consignment নম্বর) paste করলে মিলে যাওয়া অর্ডার নিজে বাছাই হয়; Steadfast-এ সরাসরি courier-এর payment তালিকা থেকেও আনা যায়।
+
+**SMS:** Settings → SMS-এ gateway বাছুন (BulkSMSBD, sms.net.bd, যেকোনো HTTP gateway-এর URL, অথবা "পরীক্ষা" — কিছু পাঠায় না, শুধু খাতায় লেখে)। প্রতিটা ঘটনার (অর্ডার নিশ্চিত, পাঠানো, পৌঁছানো, ফেরত) message নিজের মত লিখুন: `{name} {order} {total} {cod} {due} {courier} {tracking} {link} {business}`। বাংলা SMS-এ ৭০ অক্ষরে এক SMS (বড় হলে ৬৭ করে), ইংরেজিতে ১৬০ — পাতায় কত SMS লাগবে দেখায়। অর্ডারের অবস্থা বদলালে SMS সারিতে ওঠে আর কয়েক সেকেন্ডের মধ্যে যায়; অর্ডার save না হলে SMS-ও যায় না, একই ঘটনায় দুবার যায় না। **SMS** পাতায় সব পাঠানো SMS, ব্যর্থগুলো আবার পাঠানো আর হাতে SMS।
+
+**নতুন courier যোগ (developer):** `backend/src/modules/courier/adapters/`-এ `CourierAdapter` মেনে একটা file (parcel তৈরি, status, webhook পড়া), `index.ts`-এ নাম, আর `settings/registry.ts`-এ কোন key লাগে। নতুন SMS gateway: `modules/sms/sms.providers.ts`।
+
 ## অনুমতি
 
 সব অনুমতি `backend/src/permissions.ts`-এ। **Role ও অনুমতি** পাতা থেকে নতুন role বানান বা কপি করুন; **Staff** পাতা থেকে একজনকে একাধিক role আর নির্দিষ্ট গুদাম দিন (কিছু না দিলে সব গুদাম)।
@@ -76,8 +102,9 @@ Server চালু হলে বাকি migration নিজে থেকে �
 - supplier-এর বাকি দেখতে `suppliers.balance` লাগে
 - customer-এর ফোন ও ঠিকানা দেখতে `customers.contact` লাগে (অর্ডার নিতে বা ship করতে যা লাগে, তা অর্ডারের ভেতরে দেখা যায়)
 - customer-এর বাকি `customers.balance`, account-এর balance `accounts.view`, courier-এর কাছে পাওনা `cod.view`, লাভ-ক্ষতি `reports.profit` + `products.cost`
+- courier-এর key `couriers.manage`, SMS gateway-এর key `settings.sms` (Manager-ও পায় না, শুধু Owner বা যাকে দেবেন)
 
-Default role: **Order Entry** (অর্ডার নেওয়া), **Packing** (pack ও ship), **Shop** (দোকানে বিক্রি), **Accounts** (টাকা, খরচ, COD, report), **Manager** (staff ও role ছাড়া সব)।
+Default role: **Order Entry** (অর্ডার নেওয়া, customer-কে SMS), **Packing** (pack, ship ও courier-এ পাঠানো), **Shop** (দোকানে বিক্রি), **Accounts** (টাকা, খরচ, COD, report), **Manager** (staff ও role ছাড়া সব)।
 
 Owner সব পায়, নতুন module এলেও। শেষ চালু Owner-কে সরানো যায় না।
 
@@ -85,11 +112,13 @@ Owner সব পায়, নতুন module এলেও। শেষ চা�
 
 উপরের **বাংলা | EN** বোতাম দিয়ে ভাষা বদলায় (Login পাতাতেও আছে)। পছন্দ browser-এ মনে থাকে; শুরুতে বাংলা।
 
-- App-এর সব লেখা `frontend/src/i18n/`-এ, প্রতিটা `['বাংলা', 'English']` জোড়া: `common.ts` (সাধারণ শব্দ ও menu), `sales.ts` (অর্ডারের অবস্থা, টাকা), `orders.ts`, `shop.ts`, `finance.ts`, `stock.ts`, `purchasing.ts`, `admin.ts`। Page-এ `t(X.key)` লিখে দেখান; form-এর ভুল বার্তায় `zm(X.key)`।
+- App-এর সব লেখা `frontend/src/i18n/`-এ, প্রতিটা `['বাংলা', 'English']` জোড়া: `common.ts` (সাধারণ শব্দ ও menu), `sales.ts` (অর্ডারের অবস্থা, টাকা), `orders.ts`, `courier.ts`, `sms.ts`, `shop.ts`, `finance.ts`, `stock.ts`, `purchasing.ts`, `admin.ts`। Page-এ `t(X.key)` লিখে দেখান; form-এর ভুল বার্তায় `zm(X.key)`।
 - নতুন লেখা যোগ করতে ঠিক file-এ এক লাইন দিন। দুই ভাষাই না দিলে TypeScript আটকাবে।
 - Server-এর বার্তা (ভুল, অনুমতির নাম, তালিকার ধরন) প্রতিটা request-এর `X-Lang` header দেখে ভাষা বাছে: `tr('বাংলা', 'English')`, `backend/src/common/i18n.ts`।
 - আপনার নিজের লেখা তথ্য (পণ্যের নাম, category, গুদামের নাম, role-এর বর্ণনা) যেমন লিখেছেন তেমনই দেখায়, অনুবাদ হয় না।
 
 ## পরের ধাপ
 
-Phase 4: courier API (Steadfast, Pathao, RedX — এক click-এ parcel, status ও payout নিজে থেকে) ও SMS → Phase 5: repack, batch ও মেয়াদ।
+Phase 5: repack, batch ও মেয়াদ (organic ও পচনশীল পণ্যের batch, মেয়াদের সতর্কতা, repack-এর খরচ ভাগ)। পরে দরকার হলে: online payment gateway, customer website, OTP।
+
+**প্রথম ব্যবহারের আগে যাচাই:** courier-দের API document merchant login-এর পেছনে থাকে; এখানের adapter তাদের প্রকাশিত SDK ও document-এর কপি দেখে লেখা আর নকল server দিয়ে পরীক্ষা করা। আসল account-এ প্রথমে ১-২টা অর্ডার পাঠিয়ে (Pathao/RedX sandbox-এ আগে) দেখে নিন, বিশেষ করে webhook আর Steadfast-এর payment তালিকা।

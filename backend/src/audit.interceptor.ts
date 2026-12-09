@@ -21,7 +21,7 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<any> {
     const req = ctx.switchToHttp().getRequest();
     const res = ctx.switchToHttp().getResponse();
-    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || req.originalUrl.includes('/auth/')) return next.handle();
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || req.originalUrl.includes('/auth/') || req.originalUrl.includes('/courier-webhook/')) return next.handle();
     const save = (status: number) =>
       this.repo.save({ userId: req.user?.id, userName: req.user?.name, method: req.method, path: req.originalUrl, body: clean(req.body), statusCode: status }).catch(() => undefined);
     return next.handle().pipe(tap({ next: () => save(res.statusCode), error: (e) => save(e?.status || 500) }));

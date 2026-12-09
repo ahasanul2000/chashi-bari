@@ -93,7 +93,7 @@ export function ShipDialog({ order: o, open, onOpenChange }: DialogProps) {
 }
 
 /* ───────── Deliver (সব বা আংশিক) ───────── */
-export function DeliverDialog({ order: o, open, onOpenChange }: DialogProps) {
+export function DeliverDialog({ order: o, open, onOpenChange, partial }: DialogProps & { /** courier আংশিক জানালে: ফেরতের ঘর খোলা অবস্থায় */ partial?: boolean }) {
   const [d, setD] = useState(today());
   const [all, setAll] = useState(true);
   const [ret, setRet] = useState<Record<number, string>>({});
@@ -106,7 +106,7 @@ export function DeliverDialog({ order: o, open, onOpenChange }: DialogProps) {
   const items = o.items ?? [];
   useEffect(() => {
     if (!open) return;
-    setD(today()); setAll(true); setRet({}); setTouched(false); setNote('');
+    setD(today()); setAll(!partial); setRet({}); setTouched(false); setNote('');
     setCourierCharge(s(o.courierCharge)); setCodCharge(s(o.codCharge)); setReturnCharge(s(o.returnCharge));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Ban, CheckCircle2, HandCoins, Truck } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ClipboardPaste, Download, HandCoins, Truck, XCircle } from 'lucide-react';
 import { errMsg, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useAccounts, useAction, useInvalidate } from '@/lib/queries';
-import type { CodSummaryRow, CourierPayout, UnsettledOrder } from '@/lib/types';
+import type { CodSummaryRow, CourierPaymentSummary, CourierPayout, MatchLine, UnsettledOrder } from '@/lib/types';
 import { cn, date, dateTime, money, today } from '@/lib/utils';
 import { PageHeader } from '@/components/layout';
 import { Badge, Button, Card, Checkbox, Input, Skeleton, Textarea, Tip } from '@/components/ui/core';
@@ -20,6 +20,7 @@ import { DateRange } from '../stock/Stock';
 import { t } from '@/i18n';
 import { C } from '@/i18n/common';
 import { F } from '@/i18n/finance';
+import { CR } from '@/i18n/courier';
 
 interface Summary { alertDays: number; total: number; rows: CodSummaryRow[] }
 const INVALIDATE = ['/cod', '/accounts', '/dashboard', '/reports', '/orders'];
@@ -71,6 +72,7 @@ export default function Cod() {
                 {r.overdue > 0 && <Badge tone="red"><AlertTriangle />{r.overdue}</Badge>}
               </div>
               <p className="mt-3 text-xl font-semibold tracking-tight">{money(r.receivable)}</p>
+              {r.provider === 'steadfast' && r.active && <CourierBalance id={r.id} />}
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                 <span>{t(F.unsettledX(r.unsettled))}</span>
                 <span>{t(F.inTransitX(r.inTransit))} · {money(r.inTransitCod)}</span>
@@ -102,7 +104,11 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
   const list = useMemo(() => q.data ?? [], [q.data]);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [paying, setPaying] = useState(false);
+  const [matching, setMatching] = useState<'paste' | 'payments' | null>(null);
+  /** courier-এর হিসাবে প্রতিটা অর্ডারের অংক (payment API থেকে) — আমাদের সাথে তুলনা */
+  const [cmp, setCmp] = useState<{ amounts: Record<number, number>; reference: string | null } | null>(null);
   useEffect(() => { setSel((s) => new Set([...s].filter((id) => list.some((o) => o.id === id)))); }, [list]);
+  const hasCmp = !!cmp && Object.keys(cmp.amounts).length > 0;
   const chosen = list.filter((o) => sel.has(o.id));
   const sum = chosen.reduce((s, o) => s + o.net, 0);
   const all = list.length > 0 && sel.size === list.length;
@@ -114,6 +120,11 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setMatching('paste')}><ClipboardPaste />{t(CR.pasteMatch)}</Button>
+        {courier.provider === 'steadfast' && <Button size="sm" variant="outline" onClick={() => setMatching('payments')}><Download />{t(CR.fetchPayments)}</Button>}
+        {hasCmp && <Button size="sm" variant="ghost" onClick={() => setCmp(null)}><XCircle />{t(CR.clearCompare)}</Button>}
+      </div>
       <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -127,6 +138,7 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
                 <th className={cn(th, 'text-right')}>{t(F.collected)}</th>
                 <th className={cn(th, 'text-right')}><Tip content={t(F.chargesTip)}><span className="cursor-help underline decoration-dotted underline-offset-4">{t(F.charges)}</span></Tip></th>
                 <th className={cn(th, 'text-right')}>{t(F.netOwed)}</th>
+                {hasCmp && <th className={cn(th, 'text-right')}>{t(CR.courierSays)}</th>}
               </tr>
             </thead>
             <tbody>
@@ -146,6 +158,7 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
                   <td className="num px-3 py-2.5 text-right">{money(o.codCollected ?? 0)}</td>
                   <td className="num px-3 py-2.5 text-right text-muted-foreground">{money(charges(o))}</td>
                   <td className="px-3 py-2.5 text-right font-medium"><Signed v={o.net} /></td>
+                  {hasCmp && <td className="whitespace-nowrap px-3 py-2.5 text-right">{cmp!.amounts[o.id] != null ? <CmpCell ours={o.net} theirs={cmp!.amounts[o.id]} /> : <Muted>—</Muted>}</td>}
                 </tr>
               ))}
             </tbody>
@@ -153,6 +166,7 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
               <tr>
                 <td colSpan={7} className="px-3 py-2.5 text-sm">{sel.size ? t(F.selectedSum(sel.size)) : t(F.total)}</td>
                 <td className="px-3 py-2.5 text-right font-semibold"><Signed v={sel.size ? sum : list.reduce((s, o) => s + o.net, 0)} /></td>
+                {hasCmp && <td className="px-3 py-2.5 text-right font-semibold"><Signed v={Math.round(Object.values(cmp!.amounts).reduce((s, v) => s + v, 0) * 100) / 100} /></td>}
               </tr>
             </tfoot>
           </table>
@@ -165,12 +179,19 @@ function Unsettled({ courier, alertDays }: { courier: CodSummaryRow; alertDays: 
           <Button disabled={!sel.size} onClick={() => setPaying(true)}><HandCoins />{t(F.recordPayout)}</Button>
         </div>
       )}
-      <PayoutDialog open={paying} onOpenChange={setPaying} courier={courier} orders={chosen} onDone={() => setSel(new Set())} />
+      <PayoutDialog open={paying} onOpenChange={setPaying} courier={courier} orders={chosen} courierAmounts={cmp?.amounts} reference={cmp?.reference ?? null} onDone={() => { setSel(new Set()); setCmp(null); }} />
+      <MatchDialog mode={matching} courier={courier} unsettled={list} onClose={() => setMatching(null)}
+        onApply={(ids, amounts, reference) => {
+          setSel(new Set(ids));
+          setCmp(amounts && Object.keys(amounts).length ? { amounts, reference } : null);
+          setMatching(null);
+          toast.success(t(CR.matchedX(ids.length)));
+        }} />
     </div>
   );
 }
 
-function PayoutDialog({ open, onOpenChange, courier, orders, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; courier: CodSummaryRow; orders: UnsettledOrder[]; onDone: () => void }) {
+function PayoutDialog({ open, onOpenChange, courier, orders, onDone, courierAmounts, reference: initRef }: { open: boolean; onOpenChange: (o: boolean) => void; courier: CodSummaryRow; orders: UnsettledOrder[]; onDone: () => void; courierAmounts?: Record<number, number>; reference?: string | null }) {
   const acc = useAccounts();
   const invalidate = useInvalidate();
   const [d, setD] = useState(today());
@@ -181,9 +202,9 @@ function PayoutDialog({ open, onOpenChange, courier, orders, onDone }: { open: b
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setD(today()); setReference(''); setNote('');
+    setD(today()); setReference(initRef ?? ''); setNote('');
     setAccountId(String(acc.list.find((a) => a.type === 'bank' || a.type === 'mobile')?.id ?? acc.defaultId));
-    setAmounts(Object.fromEntries(orders.map((o) => [o.id, String(o.net)])));
+    setAmounts(Object.fromEntries(orders.map((o) => [o.id, String(courierAmounts?.[o.id] ?? o.net)])));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const expected = orders.reduce((s, o) => s + o.net, 0);
   const total = Math.round(orders.reduce((s, o) => s + (Number(amounts[o.id]) || 0), 0) * 100) / 100;
@@ -204,6 +225,7 @@ function PayoutDialog({ open, onOpenChange, courier, orders, onDone }: { open: b
     <Dialog open={open} onOpenChange={onOpenChange} size="lg" title={t(F.payoutTitle(courier.name))} description={t(F.payoutDesc)}
       footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>{t(C.cancel)}</Button><Button onClick={save} loading={busy}><HandCoins />{t(F.recordPayout)} · {money(total)}</Button></>}>
       <div className="space-y-4">
+        {courierAmounts && orders.some((o) => courierAmounts[o.id] != null) && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">{t(CR.courierAmountHint)}</p>}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t(C.date)} required><DatePicker value={d} onChange={(v) => setD(v || today())} max={today()} aria-label={t(C.date)} /></Field>
           <Field label={t(F.intoAccount)} required><Select value={accountId} onChange={setAccountId} options={acc.options} /></Field>
@@ -312,5 +334,126 @@ function PayoutSheet({ id, onClose }: { id: number | null; onClose: () => void }
         </div>
       )}
     </Sheet>
+  );
+}
+
+/* ───────── courier-এর হিসাব মেলানো ───────── */
+function CourierBalance({ id }: { id: number }) {
+  const q = useQuery({ queryKey: ['/couriers/balance', id], queryFn: () => get<{ balance: number | null; error?: string }>(`/couriers/${id}/balance`), staleTime: 5 * 60_000, retry: false });
+  if (q.data?.balance == null) return null;
+  return <p className="mt-1 text-xs text-muted-foreground">{t(CR.courierBalance)}: <span className="num font-medium text-foreground">{money(q.data.balance)}</span></p>;
+}
+
+function CmpCell({ ours, theirs }: { ours: number; theirs: number }) {
+  const diff = Math.round((theirs - ours) * 100) / 100;
+  return (
+    <span className="inline-flex flex-col items-end">
+      <Signed v={theirs} className="font-medium" />
+      {diff !== 0 && <span className={cn('num text-[11px]', diff < 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-400')}>{t(CR.diffX(money(diff)))}</span>}
+    </span>
+  );
+}
+
+const lineCode = (l: MatchLine) => l.trackingCode ?? l.consignmentId ?? l.invoice ?? '?';
+
+function MatchDialog({ mode, courier, unsettled, onClose, onApply }: {
+  mode: 'paste' | 'payments' | null; courier: CodSummaryRow; unsettled: UnsettledOrder[]; onClose: () => void;
+  onApply: (ids: number[], amounts: Record<number, number> | null, reference: string | null) => void;
+}) {
+  const [text, setText] = useState('');
+  const [lines, setLines] = useState<MatchLine[] | null>(null);
+  const [payment, setPayment] = useState<CourierPaymentSummary | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (mode) { setText(''); setLines(null); setPayment(null); } }, [mode]);
+  const pays = useQuery({ queryKey: ['/couriers/payments', courier.id], queryFn: () => get<{ supported: boolean; rows: CourierPaymentSummary[] }>(`/couriers/${courier.id}/payments`), enabled: mode === 'payments', retry: false });
+
+  const run = async (fn: () => Promise<MatchLine[]>) => {
+    setBusy(true);
+    try { setLines(await fn()); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const doPaste = () => text.trim() && run(() => post<MatchLine[]>(`/couriers/${courier.id}/match`, { text }));
+  const doPayment = (p: CourierPaymentSummary) => { setPayment(p); void run(() => get<MatchLine[]>(`/couriers/${courier.id}/payments/${encodeURIComponent(p.id)}`)); };
+
+  const inList = new Set(unsettled.map((o) => o.id));
+  const matched = (lines ?? []).filter((l) => l.order && inList.has(l.order.id));
+  const ids = [...new Set(matched.map((l) => l.order!.id))];
+  const settled = (lines ?? []).filter((l) => l.order?.settled);
+  const notInList = (lines ?? []).filter((l) => l.order && !l.order.settled && !inList.has(l.order.id));
+  const notFound = (lines ?? []).filter((l) => !l.order);
+  const amounts: Record<number, number> = {};
+  for (const l of matched) if (l.amount != null) amounts[l.order!.id] = Math.round(((amounts[l.order!.id] ?? 0) + l.amount) * 100) / 100;
+
+  const apply = () => onApply(ids, mode === 'payments' ? amounts : null, mode === 'payments' && payment ? payment.id : null);
+  const back = () => { setLines(null); setPayment(null); };
+  const title = mode === 'payments' ? t(CR.paymentsTitle(courier.name)) : t(CR.pasteTitle(courier.name));
+  return (
+    <Dialog open={!!mode} onOpenChange={(o) => !o && onClose()} size="lg" title={title} description={mode === 'payments' ? t(CR.paymentsDesc) : t(CR.pasteDesc)}
+      footer={lines ? <>
+        <Button variant="outline" className="mr-auto" onClick={back}>{t(C.back)}</Button>
+        <Button onClick={apply} disabled={!ids.length}><CheckCircle2 />{t(CR.selectMatched(ids.length))}</Button>
+      </> : mode === 'paste' ? <>
+        <Button variant="outline" onClick={onClose}>{t(C.cancel)}</Button>
+        <Button onClick={doPaste} loading={busy} disabled={!text.trim()}>{t(CR.matchBtn)}</Button>
+      </> : <Button variant="outline" onClick={onClose}>{t(C.close)}</Button>}>
+      {lines ? (
+        <div className="space-y-3">
+          {payment && <p className="text-sm font-medium">{t(CR.paymentLinesX(payment.id))} · {date(payment.date)} · <span className="num">{money(payment.amount)}</span></p>}
+          {!lines.length && <p className="py-6 text-center text-sm text-muted-foreground">{mode === 'payments' ? t(CR.emptyPayment) : t(CR.matchNone)}</p>}
+          {ids.length > 0 && (
+            <div className="rounded-lg border">
+              <div className="flex items-center gap-2 border-b bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><CheckCircle2 className="size-4" />{t(CR.matchedX(ids.length))}</div>
+              <ul className="max-h-60 divide-y overflow-y-auto text-sm">
+                {matched.map((l, i) => {
+                  const o = unsettled.find((x) => x.id === l.order!.id)!;
+                  return (
+                    <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
+                      <Code>{o.code}</Code><span className="num text-xs text-muted-foreground">{lineCode(l)}</span>
+                      <span className="min-w-0 truncate">{o.customerName}</span>
+                      <span className="ml-auto whitespace-nowrap text-right"><Signed v={o.net} />{l.amount != null && <span className="ml-2 text-xs text-muted-foreground">{t(CR.courierSays)}: <span className="num">{money(l.amount)}</span></span>}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          <CodeList tone="amber" title={t(CR.alreadySettledX(settled.length))} items={settled.map((l) => `${l.order!.code} (${lineCode(l)})`)} />
+          <CodeList tone="amber" title={t(CR.notInListX(notInList.length))} items={notInList.map((l) => `${l.order!.code} (${lineCode(l)})`)} />
+          <CodeList tone="red" title={t(CR.notFoundX(notFound.length))} items={notFound.map(lineCode)} />
+        </div>
+      ) : mode === 'paste' ? (
+        <Field label={t(CR.pasteMatch)} htmlFor="cod-paste">
+          <Textarea id="cod-paste" autoFocus rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={t(CR.pastePh)} className="num font-mono text-xs"
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void doPaste(); } }} />
+        </Field>
+      ) : pays.isLoading || busy ? <div className="space-y-2"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
+        : pays.isError ? <p className="text-sm text-destructive">{errMsg(pays.error)}</p>
+          : !pays.data?.supported ? <p className="text-sm text-muted-foreground">{t(CR.paymentsUnsupported)}</p>
+            : !pays.data.rows.length ? <EmptyState icon={<HandCoins className="size-5" />} title={t(CR.noPayments)} />
+              : (
+                <ul className="divide-y rounded-lg border">
+                  {pays.data.rows.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => doPayment(p)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none">
+                        <span className="num font-medium">{p.id}</span>
+                        <span className="text-muted-foreground">{date(p.date)}</span>
+                        {p.count != null && <Muted>{t(CR.parcelsX(p.count))}</Muted>}
+                        <span className="num ml-auto font-semibold">{money(p.amount)}</span>
+                        <span className="text-xs font-medium text-primary">{t(CR.pickPayment)} →</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+    </Dialog>
+  );
+}
+
+function CodeList({ title, items, tone }: { title: string; items: string[]; tone: 'amber' | 'red' }) {
+  if (!items.length) return null;
+  return (
+    <div className={cn('rounded-lg border px-3 py-2 text-sm', tone === 'red' ? 'border-destructive/30 bg-destructive/5' : 'border-amber-300/60 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40')}>
+      <div className="font-medium">{title}</div>
+      <p className="num mt-1 break-words text-xs text-muted-foreground">{items.join(', ')}</p>
+    </div>
   );
 }

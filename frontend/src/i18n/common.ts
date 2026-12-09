@@ -126,6 +126,7 @@ export const L = {
   navPos: ['দোকানে বিক্রি', 'Shop sale (POS)'],
   navSales: ['বিক্রির তালিকা', 'Sales'],
   navCustomerPayments: ['Customer-এর টাকা', 'Customer payments'],
+  navSms: ['SMS', 'SMS'],
   navGroupMoney: ['টাকা ও হিসাব', 'Money'],
   navCod: ['COD ও Courier', 'COD & couriers'],
   navExpenses: ['খরচ', 'Expenses'],

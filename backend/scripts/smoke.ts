@@ -42,7 +42,7 @@ async function main() {
   const found = await ok('GET', `/products/variants/search?q=${encodeURIComponent(p.variants[1].barcode)}&warehouseId=${wh.id}`);
   assert.equal(found[0].id, p.variants[1].id); step('barcode দিয়ে খোঁজা');
 
-  const sup = await ok('POST', '/suppliers', { name: 'করিম ডেইরি', phone: '+880 1711-22334' + (Date.now() % 10) });
+  const sup = await ok('POST', '/suppliers', { name: 'করিম ডেইরি', phone: '+880 1711-' + String(Date.now()).slice(-6) });
   assert.match(sup.phone, /^01711/); step(`supplier ফোন: ${sup.phone}`);
 
   const pu = await ok('POST', '/purchases', { supplierId: sup.id, warehouseId: wh.id, date: today, otherCost: 100, items: [{ variantId: p.variants[1].id, quantity: 10, unitPrice: 600 }], payment: { amount: 2000, accountId: cash.id } });
@@ -90,6 +90,38 @@ async function main() {
   const d2 = await ok('GET', '/dashboard');
   assert.ok(d2.sales.todaySales >= od.finalTotal + 800); step(`dashboard: আজকের বিক্রি ${d2.sales.todaySales}`);
 
+  // ── Phase 4: courier API (webhook) ও SMS — বাইরের কোনো server-এ যায় না ──
+  const allC = await ok('GET', '/couriers');
+  const sfAcc = allC.find((c: any) => c.id === courier.id);
+  const prevDefault = allC.find((c: any) => c.isDefault);
+  assert.ok(sfAcc.hasApi && sfAcc.webhookPath && sfAcc.webhookToken); step('API courier-এর webhook URL তৈরি');
+  const man = await ok('POST', '/couriers', { provider: 'manual', name: `হাতে ${Date.now() % 1000}`, isDefault: true });
+  assert.equal(man.webhookPath, null); assert.equal(man.isDefault, true); step('হাতের courier: webhook নেই, default করা যায়');
+  if (prevDefault) await ok('PUT', `/couriers/${prevDefault.id}`, { isDefault: true });
+  const smsBefore = await ok('GET', '/sms/settings');
+  await ok('PUT', '/sms/settings', { enabled: true, provider: 'log', events: smsBefore.events, creds: {} });
+  const o4 = await ok('POST', '/orders', {
+    channel: 'online', date: today, warehouseId: wh.id, confirm: true, deliveryCharge: 60, discount: 0,
+    customer: { name: 'সাকিব', phone: '0171' + String(Date.now()).slice(-7), address: 'বাড়ি ৪, রোড ৭, ধানমন্ডি, ঢাকা' }, items: [{ variantId: v.id, quantity: 1, unitPrice: 800 }],
+  });
+  await ok('POST', `/orders/${o4.id}/ship`, { courierId: courier.id, trackingCode: `SMK${Date.now() % 1e6}` });
+  const hook = (path: string, b: any) => fetch(B.replace(/\/api$/, '') + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  assert.equal((await hook('/api/courier-webhook/not-a-token', {})).status, 404); step('ভুল webhook token → 404');
+  const wb = { notification_type: 'delivery_status', invoice: o4.code, consignment_id: 1, status: 'delivered', cod_amount: 860, delivery_charge: 65 };
+  assert.equal((await hook(sfAcc.webhookPath, wb)).status, 200);
+  await hook(sfAcc.webhookPath, wb);
+  const o4d = await ok('GET', `/orders/${o4.id}`);
+  assert.equal(o4d.status, 'delivered'); assert.equal(o4d.courierCharge, 65); assert.equal(o4d.courierNet, 795);
+  assert.equal(o4d.events.filter((e: any) => e.to === 'delivered').length, 1); step('Steadfast webhook → delivered, charge 65; দুবার এলেও একবার');
+  let sent: any[] = [];
+  for (let i = 0; i < 30 && sent.length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    sent = (await ok('GET', `/sms/logs?orderId=${o4.id}`)).rows.filter((r: any) => r.status === 'sent');
+  }
+  assert.ok(sent.some((r) => r.event === 'order_confirmed') && sent.some((r) => r.event === 'order_shipped'), JSON.stringify(sent));
+  step(`SMS (পরীক্ষা mode): ${sent.map((r) => r.event).join(', ')}`);
+  await ok('PUT', '/sms/settings', { enabled: smsBefore.enabled, provider: smsBefore.provider, events: smsBefore.events, creds: {} });
+
   const roles = await ok('GET', '/roles');
   const packing = roles.find((r: any) => r.name === 'Packing');
   const copy = await ok('POST', `/roles/${packing.id}/copy`);
@@ -108,14 +140,19 @@ async function main() {
   assert.equal((await call('GET', '/reports/profit', undefined, t2)).status, 403); step('staff লাভ-ক্ষতি দেখে না (403)');
   const accs = await ok('GET', '/accounts', undefined, t2);
   assert.ok(!('balance' in accs[0])); step('staff account-এর balance দেখে না');
+  assert.equal((await call('GET', '/sms/settings', undefined, t2)).status, 403); step('packing staff SMS settings দেখে না (403)');
+  assert.equal((await call('POST', '/sms/send', { phone: '01711000000', message: 'x' }, t2)).status, 403); step('packing staff হাতে SMS পাঠাতে পারে না (403)');
+  assert.equal((await call('GET', '/couriers', undefined, t2)).status, 403); step('staff courier key দেখে না (403)');
 
   const owner = roles.find((r: any) => r.isOwner);
   const users = await ok('GET', '/users');
   const admin = users.find((x: any) => x.roles.some((r: any) => r.id === owner.id));
   const last = await call('PUT', `/users/${admin.id}`, { name: admin.name, roleIds: [packing.id], active: true });
   assert.equal(last.status, 400); step(`শেষ Owner রক্ষা: ${last.data.message}`);
-  const audit = await ok('GET', '/audit?q=couriers');
-  assert.equal(audit.rows[0].body.credentials, '***'); step('audit log-এ key লুকানো');
+  const audit = await ok('GET', '/audit?q=couriers&pageSize=50');
+  const withKey = audit.rows.find((r: any) => r.body && 'credentials' in r.body);
+  assert.equal(withKey.body.credentials, '***');
+  assert.ok(!audit.rows.some((r: any) => String(r.path).includes('courier-webhook'))); step('audit log-এ key লুকানো');
   console.log('\nসব ঠিক আছে');
 }
 main().catch((e) => { console.error('✖', e.message); process.exit(1); });

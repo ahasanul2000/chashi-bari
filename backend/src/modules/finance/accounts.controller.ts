@@ -36,7 +36,7 @@ export class AccountsController {
     const b = parse(accountSchema.extend({ openingBalance: z.coerce.number().default(0), openingDate: zs.pastDate().optional() }), body);
     return this.ds.transaction(async (em) => {
       if (await em.findOne(Account, { where: { name: b.name } })) throw new ConflictException(tr(`"${b.name}" নামে account আছে`, `An account named "${b.name}" already exists`));
-      if (b.isDefault) await em.update(Account, {}, { isDefault: false });
+      if (b.isDefault) await em.update(Account, { isDefault: true }, { isDefault: false });
       const a = await em.save(em.create(Account, { name: b.name, type: b.type, number: b.number ?? null, note: b.note ?? null, active: b.active ?? true, isDefault: !!b.isDefault, sortOrder: b.sortOrder ?? 0 }));
       if (b.openingBalance) await postEntry(em, { date: b.openingDate ?? todayDhaka(), accountId: a.id, kind: 'opening', amount: b.openingBalance, refType: 'account', refId: a.id, note: tr('শুরুর balance', 'Opening balance'), userId: u.id });
       return a;
@@ -50,7 +50,7 @@ export class AccountsController {
       const a = await em.findOne(Account, { where: { id } });
       if (!a) throw new NotFoundException();
       if (b.name && b.name !== a.name && (await em.findOne(Account, { where: { name: b.name } }))) throw new ConflictException(tr(`"${b.name}" নামে account আছে`, `An account named "${b.name}" already exists`));
-      if (b.isDefault) await em.update(Account, {}, { isDefault: false });
+      if (b.isDefault) await em.update(Account, { isDefault: true }, { isDefault: false });
       Object.assign(a, Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)));
       return em.save(a);
     });

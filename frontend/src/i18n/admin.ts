@@ -14,6 +14,8 @@ export const ST = {
   tabZonesDesc: ['এলাকা অনুযায়ী delivery charge', 'Delivery charge by area'],
   tabCouriers: ['Courier account', 'Courier accounts'],
   tabCouriersDesc: ['Steadfast, Pathao, RedX…', 'Steadfast, Pathao, RedX…'],
+  tabSms: ['SMS', 'SMS'],
+  tabSmsDesc: ['Gateway ও customer-কে message', 'Gateway and customer messages'],
   // ব্যবসা
   businessName: ['ব্যবসার নাম', 'Business name'],
   businessNameRequired: ['ব্যবসার নাম দিন', 'Enter the business name'],

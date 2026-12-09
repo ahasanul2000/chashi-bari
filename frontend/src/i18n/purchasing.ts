@@ -219,6 +219,7 @@ export const D = {
   totalX: (a: string) => [`মোট ${a}`, `Total ${a}`],
   alerts: ['এখনই দেখুন', 'Needs action'],
   alertsDesc: ['ফেরত মাল, পুরনো COD, কম stock', 'Returns, overdue COD, low stock'],
+  courierAlerts: (n: number) => [`${n}টা অর্ডারে courier-এর খবর দেখা দরকার`, n === 1 ? '1 order needs a look after a courier update' : `${n} orders need a look after courier updates`],
   returnsWaiting: (n: number) => [`${n}টা return মাল এখনো গুদামে ওঠেনি`, `${n} returns waiting to be received`],
   codOverdue: (n: number, d: number) => [`${n}টা অর্ডারের COD ${d} দিনের বেশি বাকি`, `${n} orders with COD unpaid over ${d} days`],
   stockSection: ['Stock ও কেনা', 'Stock & purchasing'],

@@ -3,8 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Dialog as D } from 'radix-ui';
 import {
   ArrowLeftRight, BarChart3, Boxes, ChevronLeft, ClipboardList, HandCoins, KeyRound, LayoutDashboard, LogOut, Menu as MenuIcon, Moon,
-  Package, PackageCheck, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingBasket, ShoppingCart, Store, Sun, Truck, UserCog, Users, Wallet, WalletCards, type LucideIcon,
-} from 'lucide-react';
+  Package, PackageCheck, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingBasket, ShoppingCart, Store, Sun, Truck, UserCog, Users, Wallet, WalletCards, type LucideIcon, MessageSquareText } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/core';
@@ -23,6 +22,7 @@ const NAV: { label: Msg | null; items: NavItem[] }[] = [
       { to: '/sales', label: L.navSales, icon: ReceiptText, perm: ['orders.view', 'pos.sell', 'wholesale.sell'] },
       { to: '/customers', label: L.navCustomers, icon: Users, perm: ['customers.view'] },
       { to: '/customer-payments', label: L.navCustomerPayments, icon: WalletCards, perm: ['customers.balance'] },
+      { to: '/sms', label: L.navSms, icon: MessageSquareText, perm: ['sms.view'] },
     ],
   },
   {
@@ -49,7 +49,7 @@ const NAV: { label: Msg | null; items: NavItem[] }[] = [
   },
   {
     label: L.navGroupAdmin, items: [
-      { to: '/settings', label: L.navSettings, icon: Settings, perm: ['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage'] },
+      { to: '/settings', label: L.navSettings, icon: Settings, perm: ['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage', 'settings.sms'] },
       { to: '/staff', label: L.navStaff, icon: UserCog, perm: ['users.manage'] },
       { to: '/roles', label: L.navRoles, icon: ShieldCheck, perm: ['roles.manage'] },
       { to: '/audit', label: L.navAudit, icon: ClipboardList, perm: ['audit.view'] },
@@ -162,7 +162,7 @@ export function AppLayout() {
       <aside className="no-print hidden w-60 shrink-0 flex-col bg-sidebar lg:flex">
         <div className="flex h-15 items-center border-b border-white/5 px-3"><Brand /></div>
         <SideNav />
-        <div className="border-t border-white/5 px-5 py-3 text-[11px] text-sidebar-muted">v0.3 · Phase 3</div>
+        <div className="border-t border-white/5 px-5 py-3 text-[11px] text-sidebar-muted">v0.4 · Phase 4</div>
       </aside>
 
       <D.Root open={mobile} onOpenChange={setMobile}>

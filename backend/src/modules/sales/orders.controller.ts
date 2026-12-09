@@ -53,6 +53,7 @@ export class OrdersController {
     if (q.from) qb.andWhere('o.date >= :from', { from: q.from });
     if (q.to) qb.andWhere('o.date <= :to', { to: q.to });
     if (q.returnPending === '1') qb.andWhere(`o.status IN ('returned', 'partial') AND o."returnReceivedAt" IS NULL`);
+    if (q.courierAlert === '1') qb.andWhere(`o."courierAlert" IS NOT NULL`);
     if (q.q) {
       const digits = normalizePhone(q.q);
       qb.andWhere(`(o.code ILIKE :q OR o."customerName" ILIKE :q OR o."trackingCode" ILIKE :q ${digits.length >= 4 ? 'OR o."customerPhone" LIKE :ph' : ''})`, { q: like(q.q), ph: `%${digits}%` });
@@ -75,7 +76,10 @@ export class OrdersController {
       [channel ? channel.split(',') : null, u.warehouseIds]);
     const [rp] = await this.ds.query(
       `SELECT COUNT(*)::int AS n FROM sales_order WHERE status IN ('returned', 'partial') AND "returnReceivedAt" IS NULL AND ($1::int[] IS NULL OR "warehouseId" = ANY($1::int[]))`, [u.warehouseIds]);
-    return { ...Object.fromEntries(rows.map((r: any) => [r.status, r.n])), returnPending: rp.n };
+    const [ca] = await this.ds.query(
+      `SELECT COUNT(*)::int AS n FROM sales_order WHERE "courierAlert" IS NOT NULL AND ($1::int[] IS NULL OR "warehouseId" = ANY($1::int[])) AND ($2::text[] IS NULL OR channel = ANY($2::text[]))`,
+      [u.warehouseIds, channel ? channel.split(',') : null]);
+    return { ...Object.fromEntries(rows.map((r: any) => [r.status, r.n])), returnPending: rp.n, courierAlert: ca.n };
   }
 
   @AnyPerm('orders.view', 'pos.sell', 'wholesale.sell') @Get(':id')
@@ -173,6 +177,12 @@ export class OrdersController {
     return this.ds.transaction((em) => this.svc.orderPayment(em, id, b, u));
   }
 
+  @Perm('orders.process') @Post(':id/courier-alert/clear')
+  clearAlert(@Param('id', ParseIntPipe) id: number, @Body() body: any, @CurrentUser() u: AuthUser) {
+    const b = parse(z.object({ note: zs.optText(500) }), body ?? {});
+    return this.ds.transaction((em) => this.svc.clearCourierAlert(em, id, b.note ?? null, u));
+  }
+
   /** একসাথে অনেক অর্ডার: confirm / pack / ship। প্রতিটা আলাদা transaction, একটার ভুলে বাকিগুলো আটকায় না */
   @Perm('orders.process') @Post('bulk')
   async bulk(@Body() body: any, @CurrentUser() u: AuthUser) {
@@ -222,6 +232,8 @@ export class OrdersController {
       subtotal: o.subtotal, deliveryCharge: o.deliveryCharge, discount: o.discount, total: o.total, finalTotal: o.finalTotal,
       paid: round2(paid), due: Math.max(due, 0),
       courier: o.courier ? { id: o.courier.id, name: o.courier.name, provider: o.courier.provider } : null, trackingCode: o.trackingCode,
+      consignmentId: o.consignmentId, courierStatus: o.courierStatus, courierMessage: o.courierMessage, courierStatusAt: o.courierStatusAt,
+      courierAlert: o.courierAlert, courierMeta: o.courierMeta,
       codAmount: o.codAmount, codCollected: o.codCollected, courierCharge: o.courierCharge, codCharge: o.codCharge, returnCharge: o.returnCharge,
       packagingCost: o.packagingCost, courierNet: courierNet(o), returnReceivedAt: o.returnReceivedAt,
       shippedAt: o.shippedAt, closedAt: o.closedAt, note: o.note, cancelReason: o.cancelReason,

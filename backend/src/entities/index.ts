@@ -87,6 +87,12 @@ export class CourierAccount {
   @Column({ default: true }) active: boolean;
   @Column({ default: false }) isDefault: boolean;
   @Column({ type: 'text', nullable: true }) note: string | null;
+  /** গোপন নয় এমন বাড়তি settings: sandbox, Pathao store/delivery type, RedX pickup store ইত্যাদি */
+  @Column({ type: 'jsonb', default: {} }) options: Record<string, any>;
+  /** Webhook URL-এর গোপন অংশ: এটা জানলে তবেই status পাঠানো যায় */
+  @Index({ unique: true }) @Column({ type: 'varchar', length: 64, nullable: true, select: false }) webhookToken: string | null;
+  /** শেষবার courier থেকে status আনা হলো কখন */
+  @Column({ type: 'timestamptz', nullable: true }) lastSyncAt: Date | null;
   @CreateDateColumn() createdAt: Date;
   @UpdateDateColumn() updatedAt: Date;
 }
@@ -309,6 +315,8 @@ export class Customer {
   @Column({ default: false }) blacklisted: boolean;
   /** বাকিতে বিক্রির সীমা। null = সীমা নেই */
   @Column({ ...money, nullable: true, default: null }) creditLimit: number | null;
+  /** Courier-এর এলাকা (Pathao city/zone/area, RedX area) — শেষ পাঠানো parcel থেকে, পরের বার আগে থেকে বসে */
+  @Column({ type: 'jsonb', default: {} }) courierAreas: Record<string, any>;
   @Column({ type: 'text', nullable: true }) notes: string | null;
   @CreateDateColumn() createdAt: Date;
 }
@@ -427,6 +435,16 @@ export class SalesOrder {
   // ── Courier (online) ──
   @ManyToOne(() => CourierAccount, { nullable: true, eager: true, onDelete: 'RESTRICT' }) courier: CourierAccount | null;
   @Index() @Column({ type: 'varchar', nullable: true }) trackingCode: string | null;
+  /** Courier-এর নিজের parcel id (Steadfast consignment_id, Pathao consignment_id, RedX tracking_id) */
+  @Index() @Column({ type: 'varchar', nullable: true }) consignmentId: string | null;
+  /** Courier-এর দেওয়া শেষ status (যেমন আছে তেমন) ও তার বাংলা/ইংরেজি বার্তা */
+  @Column({ type: 'varchar', nullable: true }) courierStatus: string | null;
+  @Column({ type: 'text', nullable: true }) courierMessage: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) courierStatusAt: Date | null;
+  /** Parcel পাঠানোর সময়ের এলাকা/ওজন ইত্যাদি */
+  @Column({ type: 'jsonb', nullable: true }) courierMeta: Record<string, any> | null;
+  /** নিজে থেকে মেলানো গেল না, মানুষের দেখা দরকার (যেমন আংশিক delivery) */
+  @Column({ type: 'text', nullable: true }) courierAlert: string | null;
   /** ship করার সময় courier-কে কত আদায় করতে বলা হলো */
   @Column({ ...money, nullable: true, default: null }) codAmount: number | null;
   /** courier আসলে কত আদায় করল */
@@ -525,8 +543,51 @@ export class CourierPayoutItem {
   @Column({ ...money, default: undefined }) amount: number;
 }
 
+/** Courier থেকে আসা প্রতিটা status: webhook, ঘণ্টায় খোঁজ বা হাতে refresh। একই status দুবার এলে dedupeKey আটকায় */
+@Entity()
+export class CourierEvent {
+  @PrimaryGeneratedColumn() id: number;
+  @Index() @ManyToOne(() => SalesOrder, { nullable: true, onDelete: 'CASCADE' }) order: SalesOrder | null;
+  @ManyToOne(() => CourierAccount, { nullable: false, onDelete: 'CASCADE' }) courier: CourierAccount;
+  /** api (parcel তৈরি) | webhook | poll | manual */
+  @Column({ type: 'varchar' }) source: string;
+  @Column({ type: 'varchar', nullable: true }) consignmentId: string | null;
+  @Column({ type: 'varchar', nullable: true }) rawStatus: string | null;
+  /** আমাদের ভাষায়: in_transit | delivered | partial | returned | cancelled | hold | pending | unknown */
+  @Column({ type: 'varchar', nullable: true }) status: string | null;
+  @Column({ type: 'text', nullable: true }) message: string | null;
+  @Column({ ...money, nullable: true, default: null }) codAmount: number | null;
+  @Column({ ...money, nullable: true, default: null }) charge: number | null;
+  /** অর্ডারে কী করা হলো: delivered করা হলো, alert দেওয়া হলো, কিছু না ... */
+  @Column({ type: 'varchar', nullable: true }) action: string | null;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'jsonb', nullable: true }) payload: any;
+  @Index({ unique: true }) @Column({ type: 'varchar' }) dedupeKey: string;
+  @CreateDateColumn() createdAt: Date;
+}
+
+/** পাঠানো প্রতিটা SMS (বা চেষ্টা) */
+@Entity()
+export class SmsLog {
+  @PrimaryGeneratedColumn() id: number;
+  @Index() @ManyToOne(() => SalesOrder, { nullable: true, onDelete: 'SET NULL' }) order: SalesOrder | null;
+  @Index() @Column({ type: 'varchar' }) phone: string;
+  @Column({ type: 'text' }) message: string;
+  /** order_confirmed | order_shipped | order_delivered | order_returned | manual | test */
+  @Index() @Column({ type: 'varchar' }) event: string;
+  /** sent | failed */
+  @Index() @Column({ type: 'varchar' }) status: string;
+  @Column({ type: 'varchar' }) provider: string;
+  @Column({ type: 'int', default: 1 }) parts: number;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'text', nullable: true }) response: string | null;
+  @ManyToOne(() => User, { nullable: true, eager: true, onDelete: 'SET NULL' }) createdBy: User | null;
+  @Index() @CreateDateColumn() createdAt: Date;
+}
+
 export const ALL_ENTITIES = [
   Role, User, AuditLog, Sequence, Lookup, Setting, CourierAccount, Warehouse, Supplier, Product, ProductVariant,
   StockMovement, StockLevel, StockTransfer, StockTransferItem, Purchase, PurchaseItem, SupplierPayment, Customer,
   Account, AccountEntry, AccountTransfer, Expense, DeliveryZone, SalesOrder, SalesOrderItem, OrderEvent, CustomerPayment, CourierPayout, CourierPayoutItem,
+  CourierEvent, SmsLog,
 ];

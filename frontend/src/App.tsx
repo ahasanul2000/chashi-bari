@@ -8,6 +8,7 @@ import { t } from './i18n';
 import { C } from './i18n/common';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const SmsLog = lazy(() => import('./pages/sms/SmsLog'));
 const Products = lazy(() => import('./pages/products/Products'));
 const ProductEdit = lazy(() => import('./pages/products/ProductEdit'));
 const Stock = lazy(() => import('./pages/stock/Stock'));
@@ -88,12 +89,13 @@ export default function App() {
         <Route path="orders/:id/edit" element={<Guard any={['orders.edit']}><OrderForm /></Guard>} />
         <Route path="pos" element={<Guard any={['pos.sell', 'wholesale.sell']}><Pos /></Guard>} />
         <Route path="sales" element={<Guard any={['orders.view', 'pos.sell', 'wholesale.sell']}><Sales /></Guard>} />
+        <Route path="sms" element={<Guard any={['sms.view']}><SmsLog /></Guard>} />
         <Route path="cod" element={<Guard any={['cod.view']}><Cod /></Guard>} />
         <Route path="expenses" element={<Guard any={['expenses.view']}><Expenses /></Guard>} />
         <Route path="accounts" element={<Guard any={['accounts.view']}><Accounts /></Guard>} />
         <Route path="accounts/:id" element={<Guard any={['accounts.view']}><AccountLedger /></Guard>} />
         <Route path="reports" element={<Guard any={['reports.sales', 'reports.profit']}><Reports /></Guard>} />
-        <Route path="settings" element={<Guard any={['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage']}><SettingsPage /></Guard>} />
+        <Route path="settings" element={<Guard any={['settings.lists', 'settings.business', 'settings.delivery', 'warehouses.manage', 'couriers.manage', 'settings.sms']}><SettingsPage /></Guard>} />
         <Route path="staff" element={<Guard any={['users.manage']}><Staff /></Guard>} />
         <Route path="roles" element={<Guard any={['roles.manage']}><Roles /></Guard>} />
         <Route path="audit" element={<Guard any={['audit.view']}><Audit /></Guard>} />

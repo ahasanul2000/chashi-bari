@@ -9,6 +9,10 @@ import { parse, zs } from '../../common/validation';
 import { CourierAccount, Lookup, Setting, Warehouse } from '../../entities';
 import { COURIER_PROVIDERS, DEFAULT_SETTINGS, LOOKUP_TYPES } from './registry';
 import { tr, trm, ze } from '../../common/i18n';
+import { randomBytes } from 'crypto';
+import { CourierService } from '../courier/courier.service';
+
+const newToken = () => randomBytes(32).toString('hex');
 
 const lookupSchema = z.object({ type: z.string(), label: zs.text(['নাম', 'Name'], 80), sortOrder: z.coerce.number().int().optional(), active: z.boolean().optional() });
 
@@ -39,6 +43,7 @@ export class SettingsController {
     @InjectRepository(Setting) private settings: Repository<Setting>,
     @InjectRepository(Warehouse) private warehouses: Repository<Warehouse>,
     @InjectRepository(CourierAccount) private couriers: Repository<CourierAccount>,
+    private courierSvc: CourierService,
   ) {}
 
   // ───── Dynamic তালিকা ─────
@@ -107,7 +112,7 @@ export class SettingsController {
   async createWarehouse(@Body() body: any) {
     const b = parse(z.object({ name: zs.text(['গুদামের নাম', 'Warehouse name'], 80), address: zs.optText(500), isDefault: z.boolean().optional() }), body);
     return this.ds.transaction(async (em) => {
-      if (b.isDefault) await em.update(Warehouse, {}, { isDefault: false });
+      if (b.isDefault) await em.update(Warehouse, { isDefault: true }, { isDefault: false });
       const count = await em.count(Warehouse);
       const w = em.create(Warehouse, { ...b, code: await nextSimpleCode(em, 'W', 2), isDefault: b.isDefault || count === 0 });
       return em.save(w);
@@ -125,25 +130,31 @@ export class SettingsController {
         const [{ n }] = await em.query(`SELECT COUNT(*)::int AS n FROM stock_level WHERE "warehouseId" = $1 AND "onHand" <> 0`, [id]);
         if (n > 0) throw new BadRequestException(tr('এই গুদামে এখনো মাল আছে। আগে transfer করে খালি করুন।', 'This warehouse still has stock. Transfer it out first.'));
       }
-      if (b.isDefault) await em.update(Warehouse, {}, { isDefault: false });
+      if (b.isDefault) await em.update(Warehouse, { isDefault: true }, { isDefault: false });
       Object.assign(w, { name: b.name ?? w.name, address: b.address !== undefined ? b.address : w.address, active: b.active ?? w.active, isDefault: b.isDefault ?? w.isDefault });
       return em.save(w);
     });
   }
 
   // ───── Courier account ─────
-  @Perm('couriers.manage') @Get('couriers/providers') providers() { return COURIER_PROVIDERS.map((p) => ({ ...p, label: trm(p.label) })); }
+  @Perm('couriers.manage') @Get('couriers/providers')
+  providers() {
+    return COURIER_PROVIDERS.map((p) => ({
+      ...p, label: trm(p.label), webhook: p.webhook ? trm(p.webhook) : null,
+      options: p.options.map((o) => ({ ...o, label: trm(o.label), choices: o.choices?.map((c) => ({ value: c.value, label: trm(c.label) })) })),
+    }));
+  }
 
   /** ship করার সময় courier বাছতে: শুধু নাম (credential নয়), যেকোনো login করা user */
   @Get('couriers/options')
   async courierOptions() {
     const rows = await this.couriers.find({ where: { active: true }, order: { isDefault: 'DESC', name: 'ASC' } });
-    return rows.map((c) => ({ id: c.id, name: c.name, provider: c.provider, isDefault: c.isDefault }));
+    return rows.map((c) => ({ id: c.id, name: c.name, provider: c.provider, isDefault: c.isDefault, hasApi: !!COURIER_PROVIDERS.find((p) => p.key === c.provider)?.api }));
   }
 
   @Perm('couriers.manage') @Get('couriers')
   async listCouriers() {
-    const rows = await this.couriers.createQueryBuilder('c').addSelect('c.credentials').orderBy('c.provider').addOrderBy('c.name').getMany();
+    const rows = await this.couriers.createQueryBuilder('c').addSelect('c.credentials').addSelect('c.webhookToken').orderBy('c.provider').addOrderBy('c.name').getMany();
     return rows.map((c) => this.publicCourier(c));
   }
 
@@ -151,8 +162,11 @@ export class SettingsController {
   async createCourier(@Body() body: any) {
     const b = this.courierBody(body, true);
     return this.ds.transaction(async (em) => {
-      if (b.isDefault) await em.update(CourierAccount, {}, { isDefault: false });
-      const c = em.create(CourierAccount, { provider: b.provider, name: b.name, note: b.note ?? null, active: b.active ?? true, isDefault: !!b.isDefault, credentials: encryptJson(b.credentials ?? {}) });
+      if (b.isDefault) await em.update(CourierAccount, { isDefault: true }, { isDefault: false });
+      const c = em.create(CourierAccount, {
+        provider: b.provider, name: b.name, note: b.note ?? null, active: b.active ?? true, isDefault: !!b.isDefault,
+        credentials: encryptJson(b.credentials ?? {}), options: b.options ?? {}, webhookToken: newToken(),
+      });
       return this.publicCourier(await em.save(c));
     });
   }
@@ -162,22 +176,35 @@ export class SettingsController {
   async updateCourier(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
     const b = this.courierBody(body, false);
     return this.ds.transaction(async (em) => {
-      const c = await em.createQueryBuilder(CourierAccount, 'c').addSelect('c.credentials').where('c.id = :id', { id }).getOne();
+      const c = await em.createQueryBuilder(CourierAccount, 'c').addSelect('c.credentials').addSelect('c.webhookToken').where('c.id = :id', { id }).getOne();
       if (!c) throw new NotFoundException();
       if (b.provider && b.provider !== c.provider) throw new BadRequestException(tr('Courier-এর ধরন বদলানো যাবে না; নতুন account যোগ করুন', 'The courier type cannot be changed; add a new account instead'));
-      if (b.isDefault) await em.update(CourierAccount, {}, { isDefault: false });
+      if (b.isDefault) await em.update(CourierAccount, { isDefault: true }, { isDefault: false });
       const old = decryptJson<Record<string, string>>(c.credentials) ?? {};
       const merged = { ...old };
       for (const [k, v] of Object.entries(b.credentials ?? {})) if (v) merged[k] = v;
-      Object.assign(c, { name: b.name ?? c.name, note: b.note !== undefined ? b.note : c.note, active: b.active ?? c.active, isDefault: b.isDefault ?? c.isDefault, credentials: encryptJson(merged) });
+      Object.assign(c, { name: b.name ?? c.name, note: b.note !== undefined ? b.note : c.note, active: b.active ?? c.active, isDefault: b.isDefault ?? c.isDefault, credentials: encryptJson(merged), options: b.options ? this.cleanOptions(c.provider, b.options) : c.options });
+      this.courierSvc.forget(c.id);
       return this.publicCourier(await em.save(c));
     });
   }
 
+  /** Webhook-এর token নতুন করা (পুরনোটা ফাঁস হলে); courier panel-এ নতুনটা বসাতে হবে */
+  @Perm('couriers.manage') @Post('couriers/:id/webhook-token')
+  async rotateToken(@Param('id', ParseIntPipe) id: number) {
+    const c = await this.couriers.findOne({ where: { id } });
+    if (!c) throw new NotFoundException();
+    await this.couriers.update(id, { webhookToken: newToken() });
+    const fresh = await this.couriers.createQueryBuilder('c').addSelect('c.credentials').addSelect('c.webhookToken').where('c.id = :id', { id }).getOneOrFail();
+    return this.publicCourier(fresh);
+  }
+
   @Perm('couriers.manage') @Delete('couriers/:id')
   async deleteCourier(@Param('id', ParseIntPipe) id: number) {
-    // Phase 4-এ shipment থাকলে মোছা আটকাবে; তখন বন্ধ করতে হবে
+    const [{ n }] = await this.ds.query(`SELECT (SELECT COUNT(*) FROM sales_order WHERE "courierId" = $1) + (SELECT COUNT(*) FROM courier_payout WHERE "courierId" = $1) AS n`, [id]);
+    if (Number(n) > 0) throw new ConflictException(tr('এই courier-এ অর্ডার পাঠানো হয়েছে, মোছা যাবে না। বন্ধ করে দিন।', 'Orders were sent with this courier, so it cannot be deleted. Deactivate it instead.'));
     await this.couriers.delete(id);
+    this.courierSvc.forget(id);
     return { ok: true };
   }
 
@@ -186,6 +213,7 @@ export class SettingsController {
       provider: z.string(), name: zs.text(['Account-এর নাম', 'Account name'], 80), note: zs.optText(500),
       active: z.boolean().optional(), isDefault: z.boolean().optional(),
       credentials: z.record(z.string(), z.string().max(500)).optional(),
+      options: z.record(z.string(), z.union([z.string().max(100), z.boolean(), z.number()])).optional(),
     });
     const b = parse(creating ? schema : schema.partial(), body);
     const prov = COURIER_PROVIDERS.find((p) => p.key === (b.provider ?? undefined));
@@ -195,14 +223,24 @@ export class SettingsController {
       b.credentials = Object.fromEntries(Object.entries(b.credentials).filter(([k]) => allowed.includes(k)).map(([k, v]) => [k, v.trim()]));
       if (creating) for (const f of prov.fields) if (!b.credentials[f.key]) throw new BadRequestException(tr(`${f.label} দিন`, `${f.label} is required`));
     }
+    if (b.options && prov) b.options = this.cleanOptions(prov.key, b.options);
     return b;
+  }
+
+  /** শুধু এই courier-এর চেনা option */
+  private cleanOptions(provider: string, o: Record<string, any>) {
+    const defs = COURIER_PROVIDERS.find((p) => p.key === provider)?.options ?? [];
+    return Object.fromEntries(Object.entries(o).filter(([k]) => defs.some((d) => d.key === k)));
   }
 
   private publicCourier(c: CourierAccount) {
     const prov = COURIER_PROVIDERS.find((p) => p.key === c.provider);
     const creds = decryptJson<Record<string, string>>(c.credentials) ?? {};
     const shown = Object.fromEntries((prov?.fields ?? []).map((f) => [f.key, creds[f.key] ? (f.secret ? mask(creds[f.key]) : creds[f.key]) : '']));
-    const { credentials, ...rest } = c;
-    return { ...rest, providerLabel: prov ? trm(prov.label) : c.provider, credentials: shown };
+    const { credentials, webhookToken, ...rest } = c;
+    return {
+      ...rest, providerLabel: prov ? trm(prov.label) : c.provider, credentials: shown, hasApi: !!prov?.api,
+      webhookPath: prov?.api && webhookToken ? `/api/courier-webhook/${webhookToken}` : null, webhookToken: prov?.api ? webhookToken ?? null : null,
+    };
   }
 }

@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  ArrowRight, Ban, CheckCircle2, Copy, HandCoins, MoreHorizontal, Package, PackageCheck, Pencil, Phone, Printer, RotateCcw, Tag, Truck, Undo2, Warehouse, XCircle,
+  ArrowRight, Ban, CheckCircle2, Copy, Send, HandCoins, MoreHorizontal, Package, PackageCheck, Pencil, Phone, Printer, RotateCcw, Tag, Truck, Undo2, Warehouse, XCircle,
 } from 'lucide-react';
 import { get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useAction } from '@/lib/queries';
+import { CourierAlertBanner, CourierLive, SendDialog, useApiCouriers } from './courier';
 import type { CustomerPaymentRow, Order, OrderEvent } from '@/lib/types';
 import { cn, date, dateTime, money, qty } from '@/lib/utils';
 import { Badge, Button, Skeleton } from '@/components/ui/core';
@@ -19,6 +20,8 @@ import { t } from '@/i18n';
 import { C } from '@/i18n/common';
 import { SA } from '@/i18n/sales';
 import { OR } from '@/i18n/orders';
+import { CR } from '@/i18n/courier';
+import { OrderSmsPanel } from '@/components/order-sms';
 
 export const EDITABLE = ['pending', 'confirmed', 'packed'];
 const CLOSED = ['delivered', 'partial', 'returned'];
@@ -35,7 +38,7 @@ export function copyText(text: string, msg: string) {
   navigator.clipboard?.writeText(text).then(() => toast.success(msg), () => toast.error(t(C.genericError)));
 }
 
-type DialogKind = 'ship' | 'deliver' | 'return' | 'receive' | 'cancel' | 'pay' | null;
+type DialogKind = 'ship' | 'send' | 'deliver' | 'deliverPartial' | 'return' | 'receive' | 'cancel' | 'pay' | null;
 
 export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => void }) {
   const { can } = useAuth();
@@ -47,6 +50,7 @@ export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => 
   const packAct = useAction(() => post(`/orders/${id}/pack`, {}), { invalidate: ORDER_INVALIDATE, success: () => t(OR.packedToast(o?.code ?? '')) });
   const voidAct = useAction(({ pid, reason }: { pid: number; reason: string }) => post(`/customer-payments/${pid}/void`, { reason }), { invalidate: ORDER_INVALIDATE, success: t(OR.voidedToast) });
 
+  const apiCouriers = useApiCouriers();
   const process = can('orders.process');
   const canPay = can('customers.pay');
   const editable = !!o && EDITABLE.includes(o.status);
@@ -58,11 +62,18 @@ export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => 
     ...(o.paid > 0 && (editable || ['returned', 'cancelled'].includes(o.status)) ? ['refund' as const] : []),
   ] : [];
 
+  // Courier API: অর্ডারে আগে থেকে বাছা courier-এর API থাকলে সেটা, নইলে মূল API courier
+  const sendCourier = o && online && editable && !o.consignmentId && can('orders.courier')
+    ? apiCouriers.list.find((c) => c.id === o.courier?.id) ?? (o.courier && !apiCouriers.list.some((c) => c.id === o.courier!.id) ? undefined : apiCouriers.list.find((c) => String(c.id) === apiCouriers.defaultId))
+    : undefined;
   const primary: ReactNode[] = [];
   if (o && online && process) {
-    if (o.status === 'pending') primary.push(<Button key="c" onClick={() => confirmAct.mutate()} loading={confirmAct.isPending}><CheckCircle2 />{t(OR.confirm)}</Button>);
-    if (o.status === 'confirmed') primary.push(<Button key="p" onClick={() => packAct.mutate()} loading={packAct.isPending}><Package />{t(OR.pack)}</Button>);
-    if (editable) primary.push(<Button key="s" variant={o.status === 'packed' ? 'default' : 'outline'} onClick={() => setDlg('ship')}><Truck />{t(OR.ship)}</Button>);
+    if (o.status === 'pending') primary.push(<Button key="c" variant={sendCourier ? 'outline' : 'default'} onClick={() => confirmAct.mutate()} loading={confirmAct.isPending}><CheckCircle2 />{t(OR.confirm)}</Button>);
+    if (o.status === 'confirmed') primary.push(<Button key="p" variant={sendCourier ? 'outline' : 'default'} onClick={() => packAct.mutate()} loading={packAct.isPending}><Package />{t(OR.pack)}</Button>);
+    if (editable && !sendCourier) primary.push(<Button key="s" variant={o.status === 'packed' ? 'default' : 'outline'} onClick={() => setDlg('ship')}><Truck />{t(OR.ship)}</Button>);
+  }
+  if (o && sendCourier) primary.push(<Button key="api" onClick={() => setDlg('send')}><Send />{t(CR.sendTo(sendCourier.name))}</Button>);
+  if (o && online && process) {
     if (o.status === 'shipped') {
       primary.push(<Button key="r" variant="outline" onClick={() => setDlg('return')}><Undo2 />{t(OR.markReturned)}</Button>);
       primary.push(<Button key="d" onClick={() => setDlg('deliver')}><PackageCheck />{t(OR.deliver)}</Button>);
@@ -83,6 +94,7 @@ export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => 
             <MenuTrigger asChild><Button variant="ghost" className="mr-auto"><MoreHorizontal />{t(C.more)}</Button></MenuTrigger>
             <MenuContent align="start">
               {canEdit && <MenuItem asChild><Link to={`/orders/${o.id}/edit`}><Pencil />{t(OR.editOrder)}</Link></MenuItem>}
+              {sendCourier && process && <MenuItem onSelect={() => setDlg('ship')}><Truck />{t(CR.manualShip)}</MenuItem>}
               {showPay && <MenuItem onSelect={() => setDlg('pay')}>{payKinds[0] === 'receive' ? <><HandCoins />{t(OR.takeAdvance)}</> : <><RotateCcw />{t(OR.refund)}</>}</MenuItem>}
               <MenuItem onSelect={() => openPrint([o.id], 'invoice')}><Printer />{t(OR.printInvoice)}</MenuItem>
               {online && <MenuItem onSelect={() => openPrint([o.id], 'label')}><Tag />{t(OR.printLabel)}</MenuItem>}
@@ -94,6 +106,7 @@ export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => 
         {error ? <p className="py-12 text-center text-sm text-destructive">{t(OR.printError)}</p>
           : isLoading || !o ? <SheetSkeleton /> : (
             <div className="space-y-6">
+              <CourierAlertBanner o={o} onDeliver={() => setDlg('deliverPartial')} />
               {o.status === 'cancelled' && o.cancelReason && <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm"><b>{t(OR.cancelReasonLabel)}</b> {o.cancelReason}</div>}
               <CustomerBlock o={o} />
               <ItemsTable o={o} />
@@ -115,13 +128,15 @@ export function OrderSheet({ id, onClose }: { id: number | null; onClose: () => 
                   </div>
                 </Section>
               )}
+              {online && <OrderSmsPanel orderId={o.id} phone={o.customerPhone} customerName={o.customerName ?? o.customer?.name} />}
               {!!o.events?.length && <Timeline events={o.events} />}
             </div>
           )}
       </Sheet>
       {o && <>
         <ShipDialog order={o} open={dlg === 'ship'} onOpenChange={(v) => setDlg(v ? 'ship' : null)} />
-        <DeliverDialog order={o} open={dlg === 'deliver'} onOpenChange={(v) => setDlg(v ? 'deliver' : null)} />
+        <DeliverDialog order={o} open={dlg === 'deliver' || dlg === 'deliverPartial'} partial={dlg === 'deliverPartial'} onOpenChange={(v) => setDlg(v ? dlg : null)} />
+        <SendDialog order={o} open={dlg === 'send'} onOpenChange={(v) => setDlg(v ? 'send' : null)} preferredId={sendCourier ? String(sendCourier.id) : undefined} />
         <ReturnDialog order={o} open={dlg === 'return'} onOpenChange={(v) => setDlg(v ? 'return' : null)} />
         <ReceiveReturnDialog order={o} open={dlg === 'receive'} onOpenChange={(v) => setDlg(v ? 'receive' : null)} />
         <CancelDialog order={o} open={dlg === 'cancel'} onOpenChange={(v) => setDlg(v ? 'cancel' : null)} />
@@ -238,6 +253,7 @@ function CourierBlock({ o }: { o: Order }) {
           { label: t(OR.tracking), value: o.trackingCode ? <span className="inline-flex items-center gap-1"><span className="num">{o.trackingCode}</span><Button variant="ghost" size="icon-sm" className="size-6" onClick={() => copyText(o.trackingCode!, t(OR.trackingCopied))} aria-label={t(OR.copyTracking)}><Copy className="size-3" /></Button></span> : null },
           { label: t(OR.shippedAt), value: o.shippedAt ? dateTime(o.shippedAt) : null },
         ]} />
+        {(o.consignmentId || o.courierStatus) && <CourierLive o={o} />}
         <div className="grid gap-x-6 gap-y-1.5 border-t pt-3 text-sm sm:grid-cols-2">
           <KV label={t(OR.courierCharge)} v={o.courierCharge} />
           <KV label={t(OR.codCharge)} v={o.codCharge} />

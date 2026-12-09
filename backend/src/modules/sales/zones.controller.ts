@@ -26,7 +26,7 @@ export class ZonesController {
     const b = parse(schema, body);
     return this.ds.transaction(async (em) => {
       if (await em.findOne(DeliveryZone, { where: { name: b.name } })) throw new ConflictException(tr(`"${b.name}" আগে থেকেই আছে`, `"${b.name}" already exists`));
-      if (b.isDefault) await em.update(DeliveryZone, {}, { isDefault: false });
+      if (b.isDefault) await em.update(DeliveryZone, { isDefault: true }, { isDefault: false });
       return em.save(em.create(DeliveryZone, { ...b, sortOrder: b.sortOrder ?? 0, active: b.active ?? true, isDefault: !!b.isDefault }));
     });
   }
@@ -38,7 +38,7 @@ export class ZonesController {
       const z0 = await em.findOne(DeliveryZone, { where: { id } });
       if (!z0) throw new NotFoundException();
       if (b.name && b.name !== z0.name && (await em.findOne(DeliveryZone, { where: { name: b.name } }))) throw new ConflictException(tr(`"${b.name}" আগে থেকেই আছে`, `"${b.name}" already exists`));
-      if (b.isDefault) await em.update(DeliveryZone, {}, { isDefault: false });
+      if (b.isDefault) await em.update(DeliveryZone, { isDefault: true }, { isDefault: false });
       Object.assign(z0, Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)));
       return em.save(z0);
     });

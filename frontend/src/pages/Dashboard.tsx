@@ -53,7 +53,7 @@ export default function Dashboard() {
     { to: '/supplier-payments?new=1', label: t(D.qaPay), perm: 'suppliers.pay', icon: HandCoins },
   ].filter((x) => can(x.perm)).slice(0, 6);
 
-  const alertCount = (d?.returnPending ?? 0) + (overdue ? 1 : 0) + (d?.attention.length ?? 0);
+  const alertCount = (d?.returnPending ?? 0) + (d?.courierAlerts ?? 0) + (overdue ? 1 : 0) + (d?.attention.length ?? 0);
 
   return (
     <>
@@ -103,6 +103,9 @@ export default function Dashboard() {
             {isLoading && Array.from({ length: 4 }).map((_, i) => <div key={i} className="px-5 py-3"><Skeleton className="h-5 w-2/3" /></div>)}
             {!!d?.returnPending && (
               <AlertRow to="/orders?tab=receive" icon={RotateCcw} tone="amber" text={t(D.returnsWaiting(d.returnPending))} />
+            )}
+            {!!d?.courierAlerts && (
+              <AlertRow to="/orders?tab=attention" icon={AlertTriangle} tone="red" text={t(D.courierAlerts(d.courierAlerts))} />
             )}
             {overdue > 0 && cod.data && <AlertRow to="/cod" icon={Truck} tone="red" text={t(D.codOverdue(overdue, cod.data.alertDays))} />}
             {d && alertCount === 0 && <div className="py-12"><EmptyState icon={<Boxes className="size-5" />} title={t(D.allGood)} description={t(D.noLow)} /></div>}

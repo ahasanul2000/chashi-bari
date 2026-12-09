@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { Building2, List, MapPinned, Truck, Warehouse } from 'lucide-react';
+import { Building2, List, MapPinned, MessageSquareText, Truck, Warehouse } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { PageHeader } from '@/components/layout';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,7 @@ import ListsSettings from './Lists';
 import WarehousesSettings from './Warehouses';
 import CouriersSettings from './Couriers';
 import ZonesSettings from './Zones';
+import SmsSettings from './Sms';
 import { t, t as tr } from '@/i18n';
 import { ST } from '@/i18n/admin';
 
@@ -17,6 +18,7 @@ const TABS = [
   { key: 'warehouses', label: ST.tabWarehouses, icon: Warehouse, perm: 'warehouses.manage', el: WarehousesSettings, desc: ST.tabWarehousesDesc },
   { key: 'zones', label: ST.tabZones, icon: MapPinned, perm: 'settings.delivery', el: ZonesSettings, desc: ST.tabZonesDesc },
   { key: 'couriers', label: ST.tabCouriers, icon: Truck, perm: 'couriers.manage', el: CouriersSettings, desc: ST.tabCouriersDesc },
+  { key: 'sms', label: ST.tabSms, icon: MessageSquareText, perm: 'settings.sms', el: SmsSettings, desc: ST.tabSmsDesc },
 ];
 
 export default function Settings() {

@@ -15,11 +15,12 @@ import { CustomerPaymentsController } from '../src/modules/sales/customer-paymen
 import { courierNet, zoneCharge } from '../src/modules/sales/order-math';
 import { OrdersController } from '../src/modules/sales/orders.controller';
 import { OrdersService } from '../src/modules/sales/orders.service';
+import { SmsService } from '../src/modules/sms/sms.service';
 import { ALL_PERMISSIONS } from '../src/permissions';
 
 const ds = new DataSource({ ...dbOptions(), database: `${process.env.DB_NAME}_test` } as any);
 const stock = new StockService();
-const svc = new OrdersService(stock);
+const svc = new OrdersService(stock, new SmsService(ds));
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
 const owner = (id: number): AuthUser => ({ id, name: 'Test', username: 't', roles: ['Owner'], isOwner: true, permissions: ALL_PERMISSIONS, warehouseIds: null });
 const staff = (id: number, perms: string[]): AuthUser => ({ id, name: 'Staff', username: 's', roles: ['X'], isOwner: false, permissions: perms, warehouseIds: null });

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Ban, CheckCircle2, Package, Plus, Printer, ShoppingBag, Tag, Truck, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, Package, Plus, Printer, Send, ShoppingBag, Tag, Truck, XCircle } from 'lucide-react';
 import { get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useAction, useCourierOptions, useLookups, useWarehouses } from '@/lib/queries';
@@ -18,12 +18,14 @@ import { OrderStatusBadge, ORDER_STATUS } from '@/components/sales';
 import { DateRange } from '../stock/Stock';
 import { EDITABLE, OrderSheet, openPrint } from './OrderSheet';
 import { ORDER_INVALIDATE, Warn } from './dialogs';
+import { BulkSendDialog, SyncButton, prettyStatus, useApiCouriers } from './courier';
 import { t } from '@/i18n';
 import { C } from '@/i18n/common';
 import { SA } from '@/i18n/sales';
 import { OR } from '@/i18n/orders';
+import { CR } from '@/i18n/courier';
 
-type Counts = Partial<Record<OrderStatus, number>> & { returnPending: number };
+type Counts = Partial<Record<OrderStatus, number>> & { returnPending: number; courierAlert?: number };
 type BulkResult = { done: number; failed: number; results: { id: number; code?: string; ok: boolean; error?: string }[] };
 
 /** Tab → API filter */
@@ -31,7 +33,7 @@ const TABS: Record<string, Record<string, string>> = {
   active: { status: 'pending,confirmed,packed,shipped' },
   pending: { status: 'pending' }, confirmed: { status: 'confirmed' }, packed: { status: 'packed' }, shipped: { status: 'shipped' },
   delivered: { status: 'delivered,partial' }, returned: { status: 'returned' }, cancelled: { status: 'cancelled' },
-  receive: { returnPending: '1' }, all: {},
+  receive: { returnPending: '1' }, attention: { courierAlert: '1' }, all: {},
 };
 
 export default function Orders() {
@@ -50,6 +52,9 @@ export default function Orders() {
   const sources = useLookups('order_source');
   const [shipIds, setShipIds] = useState<number[] | null>(null);
   const [result, setResult] = useState<BulkResult | null>(null);
+  const apiCouriers = useApiCouriers();
+  const canCourier = can('orders.courier') && apiCouriers.list.length > 0;
+  const [sendIds, setSendIds] = useState<{ ids: number[]; clear: () => void } | null>(null);
 
   const setParam = (patch: Record<string, string | null>) => setSp((p) => {
     const n = new URLSearchParams(p);
@@ -69,7 +74,7 @@ export default function Orders() {
 
   const c = counts.data;
   const cnt = (...k: OrderStatus[]) => (c ? k.reduce((s, x) => s + (c[x] ?? 0), 0) : undefined);
-  const all = c ? Object.entries(c).filter(([k]) => k !== 'returnPending' && k !== 'completed').reduce((s, [, v]) => s + (v ?? 0), 0) : undefined;
+  const all = c ? Object.entries(c).filter(([k]) => !['returnPending', 'completed', 'courierAlert'].includes(k)).reduce((s, [, v]) => s + (v ?? 0), 0) : undefined;
   const tabs = [
     { value: 'active', label: t(OR.tabActive), count: cnt('pending', 'confirmed', 'packed', 'shipped') },
     { value: 'pending', label: t(SA.stPending), count: cnt('pending') },
@@ -80,6 +85,7 @@ export default function Orders() {
     { value: 'returned', label: t(SA.stReturned), count: cnt('returned') },
     { value: 'cancelled', label: t(SA.stCancelled), count: cnt('cancelled') },
     { value: 'receive', label: t(OR.tabToReceive), count: c?.returnPending },
+    ...((c?.courierAlert ?? 0) > 0 || tab === 'attention' ? [{ value: 'attention', label: <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><AlertTriangle className="size-4" />{t(CR.alertTab)}</span>, count: c?.courierAlert }] : []),
     { value: 'all', label: t(OR.tabAll), count: all },
   ];
 
@@ -104,10 +110,26 @@ export default function Orders() {
     { id: 'paid', header: t(SA.paid), align: 'right', defaultHidden: true, cell: (o) => money(o.paid), csv: (o) => o.paid, csvHeader: 'Paid' },
     {
       id: 'status', header: t(C.status), sortKey: 'status',
-      cell: (o) => <div className="flex flex-col items-start gap-1"><OrderStatusBadge status={o.status} />{['returned', 'partial'].includes(o.status) && !o.returnReceivedAt && <Badge tone="amber">{t(OR.returnPendingBadge)}</Badge>}</div>,
+      cell: (o) => (
+        <div className="flex flex-col items-start gap-1">
+          <OrderStatusBadge status={o.status} />
+          {['returned', 'partial'].includes(o.status) && !o.returnReceivedAt && <Badge tone="amber">{t(OR.returnPendingBadge)}</Badge>}
+          {o.courierAlert && <Badge tone="red" title={o.courierAlert}><AlertTriangle />{t(CR.alertBadge)}</Badge>}
+        </div>
+      ),
       csv: (o) => (ORDER_STATUS[o.status] ? t(ORDER_STATUS[o.status].label) : o.status), csvHeader: 'Status',
     },
-    { id: 'courier', header: t(OR.courier), cell: (o) => o.courier ? <div><div className="whitespace-nowrap">{o.courier.name}</div>{o.trackingCode && <Muted className="num">{o.trackingCode}</Muted>}</div> : <Muted>—</Muted>, csv: (o) => o.courier?.name, csvHeader: 'Courier' },
+    {
+      id: 'courier', header: t(OR.courier), csv: (o) => o.courier?.name, csvHeader: 'Courier',
+      cell: (o) => o.courier ? (
+        <div className="max-w-44">
+          <div className="whitespace-nowrap">{o.courier.name}</div>
+          {o.trackingCode && <Muted className="num block">{o.trackingCode}</Muted>}
+          {o.courierStatus && o.status === 'shipped' && <span className="block truncate text-[11px] text-sky-700 dark:text-sky-400" title={[prettyStatus(o.courierStatus), o.courierMessage].filter(Boolean).join(' — ')}>{prettyStatus(o.courierStatus)}</span>}
+        </div>
+      ) : <Muted>—</Muted>,
+    },
+    { id: 'courierStatus', header: t(CR.courierStatus), defaultHidden: true, cell: (o) => o.courierStatus ? <span className="text-[13px]">{prettyStatus(o.courierStatus)}{o.courierMessage && <Muted className="block">{o.courierMessage}</Muted>}</span> : <Muted>—</Muted>, csv: (o) => o.courierStatus, csvHeader: 'Courier status' },
     { id: 'tracking', header: t(OR.tracking), defaultHidden: true, cell: (o) => <span className="num">{o.trackingCode ?? '—'}</span>, csv: (o) => o.trackingCode, csvHeader: 'Tracking' },
     { id: 'source', header: t(OR.source), cell: (o) => o.source?.label ?? <Muted>—</Muted>, csv: (o) => o.source?.label, csvHeader: 'Source' },
     { id: 'warehouse', header: t(C.warehouse), defaultHidden: true, cell: (o) => o.warehouse.name, csv: (o) => o.warehouse.name, csvHeader: 'Warehouse' },
@@ -118,7 +140,10 @@ export default function Orders() {
   return (
     <>
       <PageHeader title={t(OR.title)} description={t(OR.subtitle)}
-        actions={<Can perm="orders.create"><Button asChild><Link to="/orders/new"><Plus />{t(OR.newOrder)}</Link></Button></Can>} />
+        actions={<>
+          {canCourier && ['active', 'shipped', 'attention'].includes(tab) && <SyncButton />}
+          <Can perm="orders.create"><Button asChild><Link to="/orders/new"><Plus />{t(OR.newOrder)}</Link></Button></Can>
+        </>} />
       <div className="mb-4"><LineTabs value={tab} onChange={(v) => setParam({ tab: v === 'active' ? null : v, page: null })} items={tabs} /></div>
       <DataTable key={tab} columns={columns} rows={data?.rows} total={data?.total} state={state} loading={isLoading} fetching={isFetching} error={error}
         getRowId={(o) => o.id} onRowClick={(o) => open(o.id)} storageKey="orders" selectable
@@ -129,7 +154,9 @@ export default function Orders() {
         bulkActions={(sel, clear) => {
           const ids = sel.map((o) => o.id);
           const run = (action: 'confirm' | 'pack') => bulk.mutate({ ids, action }, { onSuccess: clear });
+          const sendable = sel.filter((o) => EDITABLE.includes(o.status) && !o.consignmentId);
           return <>
+            {canCourier && sendable.length > 0 && <Button size="sm" onClick={() => setSendIds({ ids: sendable.map((o) => o.id), clear })}><Send />{t(CR.bulkSend)}</Button>}
             {process && sel.some((o) => o.status === 'pending') && <Button size="sm" variant="outline" onClick={() => run('confirm')} loading={bulk.isPending && bulk.variables?.action === 'confirm'}><CheckCircle2 />{t(OR.bulkConfirm)}</Button>}
             {process && sel.some((o) => o.status === 'confirmed') && <Button size="sm" variant="outline" onClick={() => run('pack')} loading={bulk.isPending && bulk.variables?.action === 'pack'}><Package />{t(OR.bulkPack)}</Button>}
             {process && sel.some((o) => EDITABLE.includes(o.status)) && <Button size="sm" variant="outline" onClick={() => setShipIds(ids)}><Truck />{t(OR.bulkShip)}</Button>}
@@ -144,6 +171,7 @@ export default function Orders() {
           <DateRange from={state.filters.from} to={state.filters.to} onChange={(from, to) => state.setFilters({ from, to })} />
         </>} />} />
       <OrderSheet id={openId ? Number(openId) : null} onClose={() => open(null)} />
+      <BulkSendDialog ids={sendIds?.ids ?? null} onClose={(sent) => { if (sent) sendIds?.clear(); setSendIds(null); }} />
       <BulkShipDialog ids={shipIds} onClose={() => setShipIds(null)} loading={bulk.isPending} onSubmit={(courierId) => shipIds && bulk.mutate({ ids: shipIds, action: 'ship', courierId })} />
       <Dialog open={!!result} onOpenChange={(v) => !v && setResult(null)} title={t(OR.bulkFailedTitle(result?.failed ?? 0))} description={t(OR.bulkFailedDesc)}
         footer={<Button onClick={() => setResult(null)}>{t(OR.ok)}</Button>}>

@@ -15,6 +15,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'orders.edit', label: ['Ship-এর আগে বদলানো', 'Edit before shipping'] },
       { key: 'orders.process', label: ['Confirm, pack, ship, delivered/return', 'Confirm, pack, ship, deliver/return'] },
       { key: 'orders.cancel', label: ['বাতিল ও বিক্রি ফেরত', 'Cancel orders and sales'] },
+      { key: 'orders.courier', label: ['Courier-এ parcel পাঠানো ও status আনা', 'Send parcels to couriers and refresh status'] },
+    ],
+  },
+  {
+    key: 'sms', label: ['SMS', 'SMS'], items: [
+      { key: 'sms.view', label: ['পাঠানো SMS দেখা', 'See sent SMS'] },
+      { key: 'sms.send', label: ['Customer-কে হাতে SMS পাঠানো', 'Send SMS to customers by hand'] },
     ],
   },
   {
@@ -109,6 +116,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'settings.delivery', label: ['Delivery এলাকা ও charge', 'Delivery zones and charges'] },
       { key: 'warehouses.manage', label: ['গুদাম', 'Warehouses'] },
       { key: 'couriers.manage', label: ['Courier account', 'Courier account'], sensitive: true },
+      { key: 'settings.sms', label: ['SMS gateway ও message', 'SMS gateway and messages'], sensitive: true },
     ],
   },
   {
@@ -129,10 +137,10 @@ export const DEFAULT_ROLES: { name: string; description: string; permissions: st
   { name: 'Owner', description: 'মালিক — সব অনুমতি', permissions: [], isOwner: true },
   {
     name: 'Manager', description: 'Staff ও role ছাড়া সব',
-    permissions: ALL_PERMISSIONS.filter((p) => !['users.manage', 'roles.manage', 'couriers.manage'].includes(p)),
+    permissions: ALL_PERMISSIONS.filter((p) => !['users.manage', 'roles.manage', 'couriers.manage', 'settings.sms'].includes(p)),
   },
-  { name: 'Order Entry', description: 'অর্ডার নেওয়া ও customer', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.create', 'orders.edit', 'customers.view', 'customers.create', 'customers.edit', 'customers.contact'] },
-  { name: 'Packing', description: 'অর্ডার pack ও ship, গুদামের কাজ', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.process', 'transfers.view', 'transfers.receive'] },
+  { name: 'Order Entry', description: 'অর্ডার নেওয়া ও customer', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.create', 'orders.edit', 'customers.view', 'customers.create', 'customers.edit', 'customers.contact', 'sms.view', 'sms.send'] },
+  { name: 'Packing', description: 'অর্ডার pack ও ship, গুদামের কাজ', permissions: ['products.view', 'stock.view', 'orders.view', 'orders.process', 'orders.courier', 'transfers.view', 'transfers.receive'] },
   { name: 'Shop', description: 'দোকানে বিক্রি', permissions: ['products.view', 'stock.view', 'pos.sell', 'customers.view', 'customers.create', 'customers.contact', 'customers.pay'] },
   {
     name: 'Accounts', description: 'হিসাব, supplier payment, report',

@@ -65,6 +65,9 @@ export class DashboardController {
       const [{ n: rp }] = await this.ds.query(
         `SELECT COUNT(*)::int AS n FROM sales_order WHERE status IN ('returned', 'partial') AND "returnReceivedAt" IS NULL AND ($1::int[] IS NULL OR "warehouseId" = ANY($1::int[]))`, [wh]);
       d.returnPending = rp;
+      const [{ n: ca }] = await this.ds.query(
+        `SELECT COUNT(*)::int AS n FROM sales_order WHERE "courierAlert" IS NOT NULL AND ($1::int[] IS NULL OR "warehouseId" = ANY($1::int[]))`, [wh]);
+      d.courierAlerts = ca;
       d.trend = await this.ds.query(
         `SELECT g::date AS date, COALESCE(SUM(o."finalTotal"), 0)::float AS sales, COUNT(o.id)::int AS orders
          FROM generate_series((now() AT TIME ZONE 'Asia/Dhaka')::date - 29, (now() AT TIME ZONE 'Asia/Dhaka')::date, '1 day') g

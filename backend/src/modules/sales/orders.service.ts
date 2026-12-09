@@ -9,6 +9,7 @@ import {
   CourierAccount, Customer, CustomerPayment, DeliveryZone, Lookup, OrderChannel, OrderEvent, OrderStatus, ProductVariant, SalesOrder, SalesOrderItem, Warehouse,
 } from '../../entities';
 import { StockService } from '../inventory/stock.service';
+import { SmsService } from '../sms/sms.service';
 import { keptValue, orderTotals } from './order-math';
 
 export const CODE_PREFIX: Record<OrderChannel, string> = { online: 'CB', pos: 'PS', wholesale: 'WH' };
@@ -47,7 +48,7 @@ const sn = (s: string) => tr(...(statusName[s] ?? [s, s]));
 
 @Injectable()
 export class OrdersService {
-  constructor(private stock: StockService) {}
+  constructor(private stock: StockService, private sms: SmsService) {}
 
   // ───────── সাহায্যকারী ─────────
 
@@ -62,6 +63,8 @@ export class OrdersService {
 
   async event(em: EntityManager, orderId: number, from: string | null, to: string, userId: number | null, note?: string | null) {
     await em.save(em.create(OrderEvent, { order: { id: orderId } as any, fromStatus: from, toStatus: to, note: note ?? null, user: userId ? ({ id: userId } as any) : null }));
+    // customer-কে SMS (চালু থাকলে): transaction-এর ভেতরে সারিতে রাখা, commit হলে পরে পাঠানো হয়
+    if (from !== to) await this.sms.queueForStatus(em, orderId, to);
   }
 
   private expect(o: SalesOrder, allowed: OrderStatus[], channel?: OrderChannel) {
@@ -291,7 +294,11 @@ export class OrdersService {
   }
 
   /** Ship: আটকানো মাল ছেড়ে হাতের stock থেকে কমে; COD = মোট − আগে পাওয়া */
-  async ship(em: EntityManager, id: number, b: { courierId: number; trackingCode?: string | null; courierCharge?: number | null; packagingCost?: number | null; date?: string }, u: AuthUser) {
+  async ship(em: EntityManager, id: number, b: {
+    courierId: number; trackingCode?: string | null; courierCharge?: number | null; packagingCost?: number | null; date?: string;
+    /** courier API দিয়ে পাঠালে */
+    api?: { consignmentId: string; rawStatus?: string | null; meta?: Record<string, any> | null } | null;
+  }, u: AuthUser) {
     const o = await this.load(em, id, u);
     this.expect(o, ['pending', 'confirmed', 'packed'], 'online');
     const courier = await em.findOne(CourierAccount, { where: { id: b.courierId } });
@@ -304,6 +311,7 @@ export class OrdersService {
       status: 'shipped', courier, trackingCode: b.trackingCode || null, codAmount: round2(Math.max(o.total - paid, 0)),
       courierCharge: b.courierCharge ?? o.courierCharge, ...(b.packagingCost != null ? { packagingCost: b.packagingCost } : {}),
       shippedAt: new Date(), confirmedAt: o.confirmedAt ?? new Date(),
+      ...(b.api ? { consignmentId: b.api.consignmentId, courierStatus: b.api.rawStatus ?? null, courierStatusAt: new Date(), courierMeta: b.api.meta ?? null, courierAlert: null } : {}),
     });
     await this.event(em, id, o.status, 'shipped', u.id, [courier.name, b.trackingCode].filter(Boolean).join(' · '));
     return { id, status: 'shipped' };
@@ -332,7 +340,7 @@ export class OrdersService {
     const codCollected = round2(b.codCollected ?? (partial ? expected : o.codAmount ?? expected));
     const status: OrderStatus = partial ? 'partial' : 'delivered';
     await em.update(SalesOrder, id, {
-      status, saleDate: b.date, closedAt: new Date(), codCollected, finalTotal: round2(paid + codCollected),
+      status, saleDate: b.date, closedAt: new Date(), codCollected, finalTotal: round2(paid + codCollected), courierAlert: null,
       courierCharge: b.courierCharge ?? o.courierCharge, codCharge: b.codCharge ?? o.codCharge, returnCharge: b.returnCharge ?? o.returnCharge,
     });
     const diff = round2(codCollected - (partial ? expected : o.codAmount ?? expected));
@@ -347,11 +355,20 @@ export class OrdersService {
     for (const it of o.items) await em.update(SalesOrderItem, it.id, { returnedQty: it.quantity });
     const paid = await this.netPaid(em, id);
     await em.update(SalesOrder, id, {
-      status: 'returned', saleDate: b.date, closedAt: new Date(), codCollected: 0, finalTotal: paid,
+      status: 'returned', saleDate: b.date, closedAt: new Date(), codCollected: 0, finalTotal: paid, courierAlert: null,
       courierCharge: b.courierCharge ?? o.courierCharge, returnCharge: b.returnCharge ?? o.returnCharge,
     });
     await this.event(em, id, o.status, 'returned', u.id, b.note);
     return { id, status: 'returned' };
+  }
+
+  /** Courier-এর সতর্কতা দেখা হয়েছে: সরিয়ে দেওয়া (কারণসহ ইতিহাসে থাকে) */
+  async clearCourierAlert(em: EntityManager, id: number, note: string | null, u: AuthUser) {
+    const o = await this.load(em, id, u);
+    if (!o.courierAlert) return { id, courierAlert: null };
+    await em.update(SalesOrder, id, { courierAlert: null });
+    await this.event(em, id, o.status, o.status, u.id, `${tr('Courier সতর্কতা দেখা হয়েছে', 'Courier alert resolved')}: ${o.courierAlert}${note ? ' · ' + note : ''}`);
+    return { id, courierAlert: null };
   }
 
   /** ফেরত মাল গুদামে গুনে নেওয়া: ভালোটা stock-এ ফেরে (যে দামে বের হয়েছিল), নষ্টটা ক্ষতি */
