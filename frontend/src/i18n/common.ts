@@ -137,3 +137,23 @@ export const L = {
   noAccessTitle: ['এই পাতা দেখার অনুমতি নেই', 'You do not have access to this page'],
   noAccessHint: ['দরকার হলে মালিক বা Manager-কে আপনার role-এ অনুমতি দিতে বলুন।', 'Ask the owner or a manager to add this permission to your role.'],
 } satisfies Dict;
+
+/** তারিখ বাছাই (calendar) */
+export const DP = {
+  pick: ['তারিখ বাছুন', 'Pick a date'],
+  anyDate: ['সব তারিখ', 'Any date'],
+  today: ['আজ', 'Today'],
+  yesterday: ['গতকাল', 'Yesterday'],
+  last7: ['গত ৭ দিন', 'Last 7 days'],
+  last30: ['গত ৩০ দিন', 'Last 30 days'],
+  thisMonth: ['এই মাস', 'This month'],
+  lastMonth: ['গত মাস', 'Last month'],
+  thisYear: ['এই বছর', 'This year'],
+  prevMonth: ['আগের মাস', 'Previous month'],
+  nextMonth: ['পরের মাস', 'Next month'],
+  prevYear: ['আগের বছর', 'Previous year'],
+  nextYear: ['পরের বছর', 'Next year'],
+  chooseMonth: ['মাস ও বছর বাছুন', 'Choose month and year'],
+  pickEnd: ['এবার শেষের তারিখ বাছুন', 'Now pick the end date'],
+  clear: ['মুছুন', 'Clear'],
+} satisfies Dict;

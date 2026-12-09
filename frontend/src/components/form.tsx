@@ -3,6 +3,7 @@ import { Controller, get as getPath, type FieldValues, type Path, type UseFormRe
 import { toast } from 'sonner';
 import { Phone } from 'lucide-react';
 import { apiError } from '@/lib/api';
+import { DatePicker } from './ui/date-picker';
 import { cn, enDigits, today } from '@/lib/utils';
 import { Input, Label, Switch, Textarea, Checkbox } from './ui/core';
 import { Select, type Option } from './ui/overlay';
@@ -104,7 +105,10 @@ export function DateField<T extends FieldValues>({ form, name, label, hint, requ
   const id = useId(); const error = errOf(form, name);
   return (
     <Field label={label ?? t(C.date)} error={error} hint={hint} required={required} className={className} htmlFor={id}>
-      <Input id={id} type="date" max={allowFuture ? undefined : today()} disabled={disabled} aria-invalid={!!error || undefined} className="num" {...form.register(name)} />
+      <Controller control={form.control} name={name} render={({ field }) => (
+        <DatePicker id={id} value={field.value} onChange={field.onChange} onBlur={field.onBlur} max={allowFuture ? undefined : today()}
+          disabled={disabled} invalid={!!error} clearable={!required} />
+      )} />
     </Field>
   );
 }

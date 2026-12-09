@@ -3,9 +3,10 @@ import { ArrowLeftRight, History, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useLookups, useWarehouses } from '@/lib/queries';
 import type { Movement, StockRow } from '@/lib/types';
-import { cn, date, dateTime, money, qty } from '@/lib/utils';
+import { cn, date, dateTime, money, qty, today } from '@/lib/utils';
+import { DateRangePicker } from '@/components/ui/date-picker';
 import { Can, PageHeader } from '@/components/layout';
-import { Badge, Button, Input } from '@/components/ui/core';
+import { Badge, Button } from '@/components/ui/core';
 import { LineTabs } from '@/components/ui/overlay';
 import { DataTable, FilterSelect, TableToolbar, fetchAllPages, useListState, useServerList, type Column } from '@/components/data-table';
 import { Code, MOVEMENT_LABEL, Muted, StockBadge } from '@/components/common';
@@ -140,12 +141,7 @@ function Movements() {
 }
 
 /** শুরু–শেষ তারিখ */
+/** তালিকার তারিখ filter — preset (আজ, এই মাস…) সহ calendar */
 export function DateRange({ from, to, onChange }: { from?: string; to?: string; onChange: (from: string, to: string) => void }) {
-  return (
-    <div className="flex items-center gap-1">
-      <Input type="date" value={from ?? ''} max={to || undefined} onChange={(e) => onChange(e.target.value, to ?? '')} className="num w-[9.5rem]" aria-label={t(C.fromDate)} />
-      <span className="text-muted-foreground">–</span>
-      <Input type="date" value={to ?? ''} min={from || undefined} onChange={(e) => onChange(from ?? '', e.target.value)} className="num w-[9.5rem]" aria-label={t(C.toDate)} />
-    </div>
-  );
+  return <DateRangePicker from={from} to={to} onChange={onChange} max={today()} />;
 }
