@@ -4,11 +4,13 @@ import { Observable, tap } from 'rxjs';
 import { Repository } from 'typeorm';
 import { AuditLog } from './entities';
 
-const SENSITIVE = ['password', 'newPassword', 'oldPassword', 'passwordHash'];
-const clean = (o: any) => {
-  if (!o || typeof o !== 'object') return o;
-  const c = Array.isArray(o) ? [...o] : { ...o };
-  for (const k of SENSITIVE) if (k in c) c[k] = '***';
+// এই key-গুলোর মান log-এ কখনো লেখা হয় না (যেকোনো গভীরতায়)
+const SENSITIVE = /pass(word)?|secret|token|api_?key|credentials|logo/i;
+const clean = (o: any, depth = 0): any => {
+  if (!o || typeof o !== 'object' || depth > 5) return o;
+  if (Array.isArray(o)) return o.map((x) => clean(x, depth + 1));
+  const c: any = {};
+  for (const [k, v] of Object.entries(o)) c[k] = SENSITIVE.test(k) ? '***' : clean(v, depth + 1);
   return c;
 };
 
@@ -19,7 +21,7 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<any> {
     const req = ctx.switchToHttp().getRequest();
     const res = ctx.switchToHttp().getResponse();
-    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || req.originalUrl.includes('/auth/login')) return next.handle();
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || req.originalUrl.includes('/auth/')) return next.handle();
     const save = (status: number) =>
       this.repo.save({ userId: req.user?.id, userName: req.user?.name, method: req.method, path: req.originalUrl, body: clean(req.body), statusCode: status }).catch(() => undefined);
     return next.handle().pipe(tap({ next: () => save(res.statusCode), error: (e) => save(e?.status || 500) }));

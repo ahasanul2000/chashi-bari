@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AuthUser, CurrentUser, Perm } from '../auth/decorators';
-import { STOCK_SQL, statusOf } from './stock.controller';
+import { AuthUser, can, CurrentUser, Perm } from '../auth/decorators';
+import { round2 } from '../common/validation';
 
 @Controller('dashboard')
 export class DashboardController {
@@ -9,23 +9,40 @@ export class DashboardController {
 
   @Perm('dashboard.view') @Get()
   async get(@CurrentUser() u: AuthUser) {
-    const rows = await this.ds.query(STOCK_SQL);
-    let low = 0, out = 0, value = 0;
-    const attention: any[] = [];
-    for (const r of rows) {
-      const left = r.opening + r.purchased - r.sold - r.wastage + r.adjust;
-      const st = statusOf(left, r.min);
-      if (st === 'low') low++;
-      if (st === 'out' || st === 'negative') out++;
-      value += Math.max(left, 0) * r.buyPrice;
-      if (st !== 'ok') attention.push({ code: r.code, name: r.name, left, min: r.min, status: st });
-    }
+    const wh = u.warehouseIds;
+    const [s] = await this.ds.query(
+      `WITH lv AS (
+         SELECT v.id, v."minStock"::float AS min, v."avgCost"::float AS cost, COALESCE(SUM(sl."onHand"), 0)::float AS qty
+         FROM product_variant v JOIN product p ON p.id = v."productId"
+         LEFT JOIN stock_level sl ON sl."variantId" = v.id AND ($1::int[] IS NULL OR sl."warehouseId" = ANY($1::int[]))
+         WHERE v.active AND p.active GROUP BY v.id)
+       SELECT COUNT(*)::int AS variants,
+              COUNT(*) FILTER (WHERE qty > 0 AND qty <= min)::int AS "lowStock",
+              COUNT(*) FILTER (WHERE qty <= 0)::int AS "outOfStock",
+              COALESCE(SUM(GREATEST(qty, 0) * cost), 0)::float AS "stockValue"
+       FROM lv`, [wh]);
+    const [{ products }] = await this.ds.query(`SELECT COUNT(*)::int AS products FROM product WHERE active`);
     const [{ customers }] = await this.ds.query(`SELECT COUNT(*)::int AS customers FROM customer`);
-    const d: any = { products: rows.length, lowStock: low, outOfStock: out, customers, attention: attention.slice(0, 15) };
-    if (u.permissions.includes('products.cost')) {
-      d.stockValue = value;
-      const [s] = await this.ds.query(`SELECT COALESCE(SUM(CASE WHEN type='purchase' THEN quantity*"unitCost" END),0)::float - COALESCE(SUM(CASE WHEN type IN ('purchase','supplier_payment') THEN paid END),0)::float AS due FROM stock_movement`);
-      d.supplierDue = s.due;
+    const [{ inTransit }] = await this.ds.query(
+      `SELECT COUNT(*)::int AS "inTransit" FROM stock_transfer WHERE status = 'in_transit' AND ($1::int[] IS NULL OR "fromWarehouseId" = ANY($1::int[]) OR "toWarehouseId" = ANY($1::int[]))`, [wh]);
+    const attention = await this.ds.query(
+      `SELECT v.id, v.sku, p.name AS "productName", v.name AS "variantName", COALESCE(SUM(sl."onHand"), 0)::float AS "onHand", v."minStock"::float AS "minStock"
+       FROM product_variant v JOIN product p ON p.id = v."productId"
+       LEFT JOIN stock_level sl ON sl."variantId" = v.id AND ($1::int[] IS NULL OR sl."warehouseId" = ANY($1::int[]))
+       WHERE v.active AND p.active GROUP BY v.id, p.name HAVING COALESCE(SUM(sl."onHand"), 0) <= v."minStock"
+       ORDER BY COALESCE(SUM(sl."onHand"), 0) - v."minStock", p.name LIMIT 15`, [wh]);
+
+    const d: any = { products, variants: s.variants, lowStock: s.lowStock, outOfStock: s.outOfStock, customers, inTransit, attention };
+    if (can(u, 'products.cost')) d.stockValue = round2(s.stockValue);
+    if (can(u, 'suppliers.balance')) {
+      const [due] = await this.ds.query(
+        `SELECT (SELECT COALESCE(SUM("openingDue"), 0) FROM supplier) + (SELECT COALESCE(SUM(total), 0) FROM purchase WHERE status = 'received')
+              - (SELECT COALESCE(SUM(amount), 0) FROM supplier_payment WHERE "voidedAt" IS NULL) AS due`);
+      d.supplierDue = round2(Number(due.due));
+      const [m] = await this.ds.query(
+        `SELECT COALESCE(SUM(total), 0)::float AS total, COUNT(*)::int AS n FROM purchase
+         WHERE status = 'received' AND date >= date_trunc('month', (now() AT TIME ZONE 'Asia/Dhaka'))::date`);
+      d.purchasesThisMonth = { total: m.total, count: m.n };
     }
     return d;
   }

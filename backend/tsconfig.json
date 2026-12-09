@@ -10,7 +10,8 @@
     "skipLibCheck": true,
     "strict": false,
     "strictPropertyInitialization": false,
-    "sourceMap": true
+    "sourceMap": true,
+    "types": ["node"]
   },
   "include": ["src/**/*", "scripts/**/*"]
 }

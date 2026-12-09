@@ -5,6 +5,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities';
 import { ALL_PERMISSIONS } from '../permissions';
+import { AuthUser } from './decorators';
+
+export function toAuthUser(user: User): AuthUser {
+  const isOwner = user.roles.some((r) => r.isOwner);
+  const perms = isOwner ? ALL_PERMISSIONS : [...new Set(user.roles.flatMap((r) => r.permissions))].filter((p) => ALL_PERMISSIONS.includes(p));
+  const wh = user.warehouses.filter((w) => w.active).map((w) => w.id);
+  return {
+    id: user.id, name: user.name, username: user.username, roles: user.roles.map((r) => r.name), isOwner, permissions: perms,
+    // Owner সব গুদাম দেখেন; অন্যদের তালিকা খালি হলে সব গুদাম
+    warehouseIds: isOwner || user.warehouses.length === 0 ? null : wh,
+  };
+}
 
 // প্রতিটি request-এ user ও role DB থেকে নতুন করে পড়া হয়, তাই permission বদলালে সঙ্গে সঙ্গে কার্যকর হয়।
 @Injectable()
@@ -24,11 +36,13 @@ export class AuthGuard implements CanActivate {
 
     const user = await this.users.findOne({ where: { id: payload.sub } });
     if (!user || !user.active) throw new UnauthorizedException('এই user বন্ধ বা নেই');
-    const permissions = user.role.name === 'Owner' ? ALL_PERMISSIONS : user.role.permissions.filter(Boolean);
-    req.user = { id: user.id, name: user.name, username: user.username, role: user.role.name, permissions };
+    const au = toAuthUser(user);
+    req.user = au;
 
     const required = this.reflector.getAllAndOverride<string[]>('perms', targets);
-    if (required?.length && !required.every((p) => permissions.includes(p))) throw new ForbiddenException('এই কাজের অনুমতি নেই');
+    if (required?.length && !required.every((p) => au.permissions.includes(p))) throw new ForbiddenException('এই কাজের অনুমতি নেই');
+    const any = this.reflector.getAllAndOverride<string[]>('anyPerms', targets);
+    if (any?.length && !any.some((p) => au.permissions.includes(p))) throw new ForbiddenException('এই কাজের অনুমতি নেই');
     return true;
   }
 }

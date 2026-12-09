@@ -1,13 +1,19 @@
 {
   "name": "chashi-bari-backend",
   "version": "1.0.0",
-  "description": "",
+  "description": "Chashi Bari admin API",
   "main": "dist/src/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/main.js",
     "start:dev": "ts-node src/main.ts",
-    "seed": "ts-node scripts/seed.ts"
+    "seed": "ts-node scripts/seed.ts",
+    "typeorm": "typeorm-ts-node-commonjs -d src/data-source.ts",
+    "migration:generate": "npm run typeorm -- migration:generate",
+    "migration:run": "npm run typeorm -- migration:run",
+    "migration:revert": "npm run typeorm -- migration:revert",
+    "test": "node --test -r ts-node/register test/*.test.ts",
+    "smoke": "ts-node scripts/smoke.ts"
   },
   "keywords": [],
   "author": "",
@@ -24,10 +30,12 @@
     "class-validator": "^0.15.1",
     "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
+    "express": "^5.3.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "typeorm": "^1.1.3"
+    "typeorm": "^1.1.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",

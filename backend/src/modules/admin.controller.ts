@@ -1,85 +1,157 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { z } from 'zod';
 import { AuthUser, CurrentUser, Perm } from '../auth/decorators';
-import { AuditLog, Role, User } from '../entities';
+import { ListQuery, like } from '../common/pagination';
+import { parse, zs } from '../common/validation';
+import { AuditLog, Role, User, Warehouse } from '../entities';
 import { ALL_PERMISSIONS } from '../permissions';
+
+const userSchema = z.object({
+  name: zs.text('নাম', 80),
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Username ৩-৩২ অক্ষর: ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, . _ -').optional(),
+  password: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(8, 'Password কমপক্ষে ৮ অক্ষর').max(100).optional()),
+  roleIds: z.array(z.coerce.number().int().positive()).min(1, 'কমপক্ষে একটা role দিন'),
+  warehouseIds: z.array(z.coerce.number().int().positive()).default([]),
+  active: z.boolean().default(true),
+});
+const roleSchema = z.object({ name: zs.text('Role-এর নাম', 60), description: zs.optText(300), permissions: z.array(z.string()).default([]) });
+
+const presentUser = (u: User) => ({
+  id: u.id, name: u.name, username: u.username, active: u.active, createdAt: u.createdAt,
+  roles: u.roles.map((r) => ({ id: r.id, name: r.name, isOwner: r.isOwner })),
+  warehouses: u.warehouses.map((w) => ({ id: w.id, name: w.name })),
+});
 
 @Controller()
 export class AdminController {
-  constructor(@InjectRepository(User) private users: Repository<User>, @InjectRepository(Role) private roles: Repository<Role>, @InjectRepository(AuditLog) private audit: Repository<AuditLog>) {}
+  constructor(private ds: DataSource) {}
 
-  // ---- Users ----
-  @Perm('users.manage') @Get('users') listUsers() { return this.users.find({ order: { id: 'ASC' } }); }
+  // ───── Staff ─────
+  @Perm('users.manage') @Get('users')
+  async listUsers() {
+    const users = await this.ds.getRepository(User).find({ order: { id: 'ASC' } });
+    return users.map(presentUser);
+  }
 
   @Perm('users.manage') @Post('users')
-  async createUser(@Body() b: any) {
-    const username = String(b.username || '').trim().toLowerCase();
-    if (!b.name || !username) throw new BadRequestException('নাম ও username দিন');
-    if (!b.password || String(b.password).length < 6) throw new BadRequestException('Password কমপক্ষে ৬ অক্ষর');
-    if (await this.users.findOne({ where: { username } })) throw new ConflictException('এই username আছে');
-    const role = await this.roles.findOne({ where: { id: Number(b.roleId) } });
-    if (!role) throw new BadRequestException('Role বাছুন');
-    const u = await this.users.save(this.users.create({ name: b.name, username, role, passwordHash: await bcrypt.hash(String(b.password), 10) }));
-    return { id: u.id };
+  async createUser(@Body() body: any, @CurrentUser() me: AuthUser) {
+    const b = parse(userSchema.required({ username: true, password: true }), body);
+    return this.ds.transaction(async (em) => {
+      if (await em.findOne(User, { where: { username: b.username } })) throw new ConflictException('এই username আগে থেকেই আছে');
+      const { roles, warehouses } = await this.refs(em, b, me);
+      const u = em.create(User, { name: b.name, username: b.username, passwordHash: await bcrypt.hash(b.password, 10), roles, warehouses, active: b.active });
+      return presentUser(await em.save(u));
+    });
   }
 
   @Perm('users.manage') @Put('users/:id')
-  async updateUser(@Param('id', ParseIntPipe) id: number, @Body() b: any, @CurrentUser() me: AuthUser) {
-    const u = await this.users.findOne({ where: { id } });
-    if (!u) throw new NotFoundException();
-    if (id === me.id && (b.active === false || (b.roleId && Number(b.roleId) !== u.role.id))) throw new BadRequestException('নিজের role বা active অবস্থা বদলানো যাবে না');
-    if (b.name) u.name = b.name;
-    if (b.active !== undefined) u.active = !!b.active;
-    if (b.roleId) { const r = await this.roles.findOne({ where: { id: Number(b.roleId) } }); if (!r) throw new BadRequestException('Role নেই'); u.role = r; }
-    await this.users.save(u);
-    if (b.password) {
-      if (String(b.password).length < 6) throw new BadRequestException('Password কমপক্ষে ৬ অক্ষর');
-      await this.users.update(id, { passwordHash: await bcrypt.hash(String(b.password), 10) });
-    }
-    return { ok: true };
+  async updateUser(@Param('id', ParseIntPipe) id: number, @Body() body: any, @CurrentUser() me: AuthUser) {
+    const b = parse(userSchema, body);
+    return this.ds.transaction(async (em) => {
+      const u = await em.findOne(User, { where: { id } });
+      if (!u) throw new NotFoundException();
+      const { roles, warehouses } = await this.refs(em, b, me);
+      const wasOwner = u.roles.some((r) => r.isOwner) && u.active;
+      const staysOwner = roles.some((r) => r.isOwner) && b.active;
+      if (wasOwner && !staysOwner) await this.assertAnotherOwner(em, id);
+      if (id === me.id && !b.active) throw new BadRequestException('নিজেকে বন্ধ করা যাবে না');
+      Object.assign(u, { name: b.name, roles, warehouses, active: b.active });
+      if (b.password) u.passwordHash = await bcrypt.hash(b.password, 10);
+      await em.save(u);
+      return presentUser(u);
+    });
   }
 
-  // ---- Roles ----
-  @Perm('roles.manage', 'users.manage') @Get('roles') listRoles() { return this.roles.find({ order: { id: 'ASC' } }); }
+  // ───── Role ─────
+  @Perm('roles.manage') @Get('roles')
+  async listRoles() {
+    const roles = await this.ds.getRepository(Role).find({ order: { isOwner: 'DESC', name: 'ASC' } });
+    const counts = await this.ds.query(`SELECT "roleId", COUNT(*)::int AS n FROM user_roles GROUP BY "roleId"`);
+    const cm = new Map(counts.map((c: any) => [c.roleId, c.n]));
+    return roles.map((r) => ({ ...r, permissions: r.isOwner ? ALL_PERMISSIONS : r.permissions, userCount: cm.get(r.id) ?? 0 }));
+  }
+
+  /** Staff form-এর dropdown: users.manage থাকলেই role-এর নাম দেখা যায় */
+  @Perm('users.manage') @Get('roles/options')
+  async roleOptions() {
+    const roles = await this.ds.getRepository(Role).find({ order: { isOwner: 'DESC', name: 'ASC' } });
+    return roles.map((r) => ({ id: r.id, name: r.name, isOwner: r.isOwner, description: r.description }));
+  }
 
   @Perm('roles.manage') @Post('roles')
-  async createRole(@Body() b: any) {
-    const name = String(b.name || '').trim();
-    if (!name) throw new BadRequestException('Role-এর নাম দিন');
-    if (await this.roles.findOne({ where: { name } })) throw new ConflictException('এই নামে role আছে');
-    return this.roles.save(this.roles.create({ name, permissions: this.perms(b.permissions) }));
+  async createRole(@Body() body: any) {
+    const b = parse(roleSchema, body);
+    const repo = this.ds.getRepository(Role);
+    if (await repo.findOne({ where: { name: b.name } })) throw new ConflictException('এই নামে role আছে');
+    return repo.save(repo.create({ name: b.name, description: b.description ?? null, permissions: clean(b.permissions) }));
   }
 
   @Perm('roles.manage') @Put('roles/:id')
-  async updateRole(@Param('id', ParseIntPipe) id: number, @Body() b: any) {
-    const r = await this.roles.findOne({ where: { id } });
+  async updateRole(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    const b = parse(roleSchema, body);
+    const repo = this.ds.getRepository(Role);
+    const r = await repo.findOne({ where: { id } });
     if (!r) throw new NotFoundException();
-    if (r.name === 'Owner') throw new BadRequestException('Owner role বদলানো যাবে না');
-    if (b.name) r.name = String(b.name).trim();
-    if (b.permissions) r.permissions = this.perms(b.permissions);
-    return this.roles.save(r);
+    if (r.isOwner) throw new BadRequestException('Owner role বদলানো যাবে না');
+    if (b.name !== r.name && (await repo.findOne({ where: { name: b.name } }))) throw new ConflictException('এই নামে role আছে');
+    Object.assign(r, { name: b.name, description: b.description ?? null, permissions: clean(b.permissions) });
+    return repo.save(r);
+  }
+
+  /** একটা role-এর permission নিয়ে নতুন role */
+  @Perm('roles.manage') @Post('roles/:id/copy')
+  async copyRole(@Param('id', ParseIntPipe) id: number) {
+    const repo = this.ds.getRepository(Role);
+    const r = await repo.findOne({ where: { id } });
+    if (!r) throw new NotFoundException();
+    let name = `${r.name} (কপি)`, n = 2;
+    while (await repo.findOne({ where: { name } })) name = `${r.name} (কপি ${n++})`;
+    return repo.save(repo.create({ name, description: r.description, permissions: r.isOwner ? ALL_PERMISSIONS : r.permissions }));
   }
 
   @Perm('roles.manage') @Delete('roles/:id')
   async deleteRole(@Param('id', ParseIntPipe) id: number) {
-    const r = await this.roles.findOne({ where: { id } });
+    const r = await this.ds.getRepository(Role).findOne({ where: { id } });
     if (!r) throw new NotFoundException();
-    if (r.name === 'Owner') throw new BadRequestException('Owner role মোছা যাবে না');
-    if (await this.users.count({ where: { role: { id } } })) throw new ConflictException('এই role-এ user আছে, আগে তাদের role বদলান');
-    await this.roles.delete(id);
+    if (r.isOwner) throw new BadRequestException('Owner role মোছা যাবে না');
+    const [{ n }] = await this.ds.query(`SELECT COUNT(*)::int AS n FROM user_roles WHERE "roleId" = $1`, [id]);
+    if (n) throw new ConflictException(`এই role-এ ${n} জন staff আছেন, আগে তাদের role বদলান`);
+    await this.ds.getRepository(Role).delete(id);
     return { ok: true };
   }
 
-  private perms(p: any): string[] {
-    if (!Array.isArray(p)) throw new BadRequestException('permissions তালিকা দিন');
-    return p.filter((x) => ALL_PERMISSIONS.includes(x));
+  // ───── Audit log ─────
+  @Perm('audit.view') @Get('audit')
+  async auditLog(@Query() q: ListQuery) {
+    const page = Math.max(1, Number(q.page) || 1), pageSize = Math.min(200, Math.max(1, Number(q.pageSize) || 50));
+    const qb = this.ds.getRepository(AuditLog).createQueryBuilder('a').orderBy('a.id', 'DESC');
+    if (q.userId) qb.andWhere('a.userId = :u', { u: Number(q.userId) });
+    if (q.q) qb.andWhere('(a.path ILIKE :q OR a."userName" ILIKE :q)', { q: like(q.q) });
+    if (q.from) qb.andWhere('a.createdAt >= :from', { from: q.from });
+    if (q.to) qb.andWhere(`a.createdAt < (:to::date + 1)`, { to: q.to });
+    const [rows, total] = await qb.skip((page - 1) * pageSize).take(pageSize).getManyAndCount();
+    return { rows, total, page, pageSize };
   }
 
-  // ---- Audit log ----
-  @Perm('audit.view') @Get('audit')
-  auditLog(@Query('limit') limit = '200', @Query('userId') userId?: string) {
-    return this.audit.find({ where: userId ? { userId: Number(userId) } : {}, order: { id: 'DESC' }, take: Math.min(Number(limit) || 200, 1000) });
+  private async refs(em: EntityManager, b: { roleIds: number[]; warehouseIds: number[] }, me: AuthUser) {
+    const roles = await em.find(Role, { where: { id: In(b.roleIds) } });
+    if (roles.length !== new Set(b.roleIds).size) throw new BadRequestException('Role পাওয়া যায়নি');
+    // Owner role শুধু Owner-ই দিতে পারেন
+    if (roles.some((r) => r.isOwner) && !me.isOwner) throw new BadRequestException('Owner role শুধু Owner দিতে পারেন');
+    const warehouses = b.warehouseIds.length ? await em.find(Warehouse, { where: { id: In(b.warehouseIds) } }) : [];
+    if (warehouses.length !== new Set(b.warehouseIds).size) throw new BadRequestException('গুদাম পাওয়া যায়নি');
+    return { roles, warehouses };
+  }
+
+  /** শেষ চালু Owner-কে সরানো যাবে না, নইলে কেউ system-এ ঢুকতে পারবে না */
+  private async assertAnotherOwner(em: EntityManager, exceptUserId: number) {
+    const [{ n }] = await em.query(
+      `SELECT COUNT(DISTINCT u.id)::int AS n FROM "user" u JOIN user_roles ur ON ur."userId" = u.id JOIN role r ON r.id = ur."roleId"
+       WHERE r."isOwner" AND u.active AND u.id <> $1`, [exceptUserId]);
+    if (!n) throw new BadRequestException('এটাই শেষ চালু Owner। আগে অন্য কাউকে Owner করুন।');
   }
 }
+
+const clean = (p: string[]) => [...new Set(p)].filter((x) => ALL_PERMISSIONS.includes(x));
