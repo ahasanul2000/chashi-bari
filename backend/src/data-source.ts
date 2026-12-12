@@ -11,10 +11,18 @@ dotenv.config({ quiet: true } as any);
  *   নতুন migration:  npm run migration:generate -- src/migrations/NameHere
  *   চালানো:          npm run migration:run   (server চালু হলেও নিজে থেকে চলে)
  */
+/** Vercel/Neon-এর মতো জায়গায় একটা connection string আসে (DATABASE_URL বা POSTGRES_URL); না থাকলে আলাদা DB_* মান */
+const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+
 export const dbOptions = (): DataSourceOptions => ({
   type: 'postgres',
-  host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432),
-  username: process.env.DB_USER, password: process.env.DB_PASS, database: process.env.DB_NAME,
+  ...(dbUrl()
+    ? { url: dbUrl() }
+    : { host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432), username: process.env.DB_USER, password: process.env.DB_PASS, database: process.env.DB_NAME }),
+  // cloud database-এ SSL লাগে (sslmode=require বা DB_SSL=1)
+  ...(/sslmode=require/.test(dbUrl()) || process.env.DB_SSL === '1' ? { ssl: { rejectUnauthorized: false } } : {}),
+  // serverless-এ প্রতিটা চালু কপির জন্য অল্প connection
+  ...(process.env.VERCEL ? { extra: { max: 3, idleTimeoutMillis: 10_000 } } : {}),
   entities: ALL_ENTITIES,
   migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   synchronize: false,

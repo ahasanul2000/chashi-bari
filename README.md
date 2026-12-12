@@ -122,3 +122,29 @@ Owner সব পায়, নতুন module এলেও। শেষ চা�
 Phase 5: repack, batch ও মেয়াদ (organic ও পচনশীল পণ্যের batch, মেয়াদের সতর্কতা, repack-এর খরচ ভাগ)। পরে দরকার হলে: online payment gateway, customer website, OTP।
 
 **প্রথম ব্যবহারের আগে যাচাই:** courier-দের API document merchant login-এর পেছনে থাকে; এখানের adapter তাদের প্রকাশিত SDK ও document-এর কপি দেখে লেখা আর নকল server দিয়ে পরীক্ষা করা। আসল account-এ প্রথমে ১-২টা অর্ডার পাঠিয়ে (Pathao/RedX sandbox-এ আগে) দেখে নিন, বিশেষ করে webhook আর Steadfast-এর payment তালিকা।
+
+## Vercel-এ demo (client-কে দেখানোর জন্য)
+
+দুটো Vercel project, একই repo থেকে:
+
+| Project | Root Directory | কী |
+|---|---|---|
+| `chashi-bari-api` | `backend` | Nest API, serverless (`api/index.js`) |
+| `chashi-bari` | `frontend` | React site; `/api/*` → `chashi-bari-api.vercel.app` (`frontend/vercel.json`) |
+
+Backend project-এর Environment Variables:
+
+- `DATABASE_URL`: Vercel Storage → Postgres (Neon) connect করলে আসে (`POSTGRES_URL` হলেও চলে)
+- `JWT_SECRET`, `CREDENTIALS_KEY`: লম্বা random লেখা (`openssl rand -hex 32`)
+- `COURIER_DEMO=1`: courier-এ আসলে কিছু যায় না, নকল tracking ও status
+
+Database একবার তৈরি করা (নিজের কম্পিউটার থেকে, Neon-এর URL দিয়ে):
+
+```bash
+cd backend
+DATABASE_URL='postgres://…?sslmode=require' ADMIN_USER=owner ADMIN_PASS='শক্ত-password' npm run seed
+DATABASE_URL='postgres://…?sslmode=require' DEMO_PASS='demo1234' npm run demo-seed
+```
+
+Demo-তে: Vercel-এ পেছনের timer চলে না: courier status "Sync" বোতামে আসে, SMS প্রতিটা request-এর শেষে যায় (পরীক্ষা mode)।
+Frontend-এর backend ঠিকানা আলাদা হলে `frontend/vercel.json`-এর rewrite বদলান।

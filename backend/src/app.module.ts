@@ -29,12 +29,13 @@ import { CourierController, CourierWebhookController } from './modules/courier/c
 import { CourierService } from './modules/courier/courier.service';
 import { SmsController } from './modules/sms/sms.controller';
 import { SmsService } from './modules/sms/sms.service';
+import { SmsFlushInterceptor } from './modules/sms/sms-flush.interceptor';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    // server চালু হলে বাকি migration নিজে থেকে চলে
-    TypeOrmModule.forRootAsync({ useFactory: () => ({ ...dbOptions(), migrationsRun: true }) }),
+    // server চালু হলে বাকি migration নিজে থেকে চলে (Vercel-এ নয়: সেখানে আগেই `npm run migration:run`)
+    TypeOrmModule.forRootAsync({ useFactory: () => ({ ...dbOptions(), migrationsRun: !process.env.VERCEL }) }),
     TypeOrmModule.forFeature(ALL_ENTITIES),
     JwtModule.registerAsync({
       global: true, inject: [ConfigService],
@@ -52,6 +53,6 @@ import { SmsService } from './modules/sms/sms.service';
     OrdersController, CustomerPaymentsController, ZonesController, AccountsController, AccountTransfersController, ExpensesController, CodController, ReportsController,
     CourierController, CourierWebhookController, SmsController,
   ],
-  providers: [StockService, OrdersService, CourierService, SmsService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }],
+  providers: [StockService, OrdersService, CourierService, SmsService, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: AuditInterceptor }, { provide: APP_INTERCEPTOR, useClass: SmsFlushInterceptor }],
 })
 export class AppModule {}

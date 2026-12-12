@@ -13,7 +13,9 @@
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
     "test": "NODE_ENV=test node --test --test-concurrency=1 -r ts-node/register test/*.test.ts",
-    "smoke": "ts-node scripts/smoke.ts"
+    "smoke": "ts-node scripts/smoke.ts",
+    "vercel-build": "tsc -p tsconfig.json && mkdir -p public && echo 'Chashi Bari API — /api' > public/index.txt",
+    "demo-seed": "ts-node scripts/demo-seed.ts"
   },
   "keywords": [],
   "author": "",
@@ -44,5 +46,8 @@
     "@types/node": "^26.6.6",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

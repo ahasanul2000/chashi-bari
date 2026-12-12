@@ -42,7 +42,7 @@ export class CourierService implements OnApplicationBootstrap, OnApplicationShut
   onApplicationBootstrap() {
     // Webhook না থাকলে: প্রতি ঘণ্টায় পথে থাকা parcel-এর খোঁজ (COURIER_SYNC_MINUTES=0 দিলে বন্ধ)
     const min = Number(process.env.COURIER_SYNC_MINUTES ?? 60);
-    if (process.env.NODE_ENV !== 'test' && min > 0) this.timer = setInterval(() => void this.syncAll('poll').catch((e) => this.log.error(e?.message ?? e)), min * 60_000);
+    if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL && min > 0) this.timer = setInterval(() => void this.syncAll('poll').catch((e) => this.log.error(e?.message ?? e)), min * 60_000);
   }
   onApplicationShutdown() { if (this.timer) clearInterval(this.timer); }
 

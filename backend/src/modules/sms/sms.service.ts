@@ -45,7 +45,7 @@ export class SmsService implements OnApplicationBootstrap, OnApplicationShutdown
 
   onApplicationBootstrap() {
     // queued SMS পাঠানো: অর্ডারের transaction শেষ হলে তবেই row দেখা যায়, তাই ভুলে rollback হওয়া অর্ডারের SMS যায় না
-    if (process.env.NODE_ENV !== 'test') this.timer = setInterval(() => void this.flush(), 15_000);
+    if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) this.timer = setInterval(() => void this.flush(), 15_000);
   }
   onApplicationShutdown() { if (this.timer) clearInterval(this.timer); }
 
@@ -110,8 +110,14 @@ export class SmsService implements OnApplicationBootstrap, OnApplicationShutdown
     this.kick();
   }
 
+  /** সারিতে নতুন SMS আছে (Vercel-এ request শেষে SmsFlushInterceptor পাঠায়) */
+  pending = false;
+
   /** transaction শেষ হওয়ার একটু পরে পাঠানো শুরু */
-  kick() { if (process.env.NODE_ENV !== 'test') setTimeout(() => void this.flush(), 800); }
+  kick() {
+    this.pending = true;
+    if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) setTimeout(() => void this.flush(), 800);
+  }
 
   /** সারিতে থাকা SMS পাঠানো; একসাথে দুবার চলে না */
   async flush(limit = 50) {
