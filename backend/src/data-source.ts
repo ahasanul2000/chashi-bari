@@ -16,6 +16,7 @@ const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 
 export const dbOptions = (): DataSourceOptions => ({
   type: 'postgres',
+  driver: require('pg'), // সরাসরি: Vercel bundle-এ যেন ঢোকে
   ...(dbUrl()
     ? { url: dbUrl() }
     : { host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432), username: process.env.DB_USER, password: process.env.DB_PASS, database: process.env.DB_NAME }),
@@ -24,7 +25,7 @@ export const dbOptions = (): DataSourceOptions => ({
   // serverless-এ প্রতিটা চালু কপির জন্য অল্প connection
   ...(process.env.VERCEL ? { extra: { max: 3, idleTimeoutMillis: 10_000 } } : {}),
   entities: ALL_ENTITIES,
-  migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
+  migrations: process.env.VERCEL ? [] : [join(__dirname, 'migrations', '*.{ts,js}')],
   synchronize: false,
 });
 

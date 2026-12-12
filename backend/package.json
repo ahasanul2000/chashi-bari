@@ -14,7 +14,7 @@
     "migration:revert": "npm run typeorm -- migration:revert",
     "test": "NODE_ENV=test node --test --test-concurrency=1 -r ts-node/register test/*.test.ts",
     "smoke": "ts-node scripts/smoke.ts",
-    "vercel-build": "tsc -p tsconfig.json && mkdir -p public && echo 'Chashi Bari API — /api' > public/index.txt",
+    "vercel-build": "tsc -p tsconfig.json && esbuild dist/src/main.js --bundle --platform=node --target=node20 --format=cjs --outfile=dist/bundle.js --log-level=error --external:pg-native --external:typeorm --define:import.meta.url=__bundle_url \"--banner:js=const __bundle_url = require('url').pathToFileURL(__filename).href;\" --external:@nestjs/microservices --external:@nestjs/websockets --external:@nestjs/websockets/socket-module --external:@nestjs/microservices/microservices-module --external:class-transformer/storage && mkdir -p public && echo 'Chashi Bari API — /api' > public/index.txt",
     "demo-seed": "ts-node scripts/demo-seed.ts"
   },
   "keywords": [],
@@ -44,6 +44,7 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3"
   },
