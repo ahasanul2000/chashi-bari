@@ -135,15 +135,16 @@ Phase 5: repack, batch ও মেয়াদ (organic ও পচনশীল �
 Backend project-এর Environment Variables:
 
 - `DATABASE_URL`: Vercel Storage → Postgres (Neon) connect করলে আসে (`POSTGRES_URL` হলেও চলে)
-- `JWT_SECRET`, `CREDENTIALS_KEY`: লম্বা random লেখা (`openssl rand -hex 32`)
+- `JWT_SECRET`: লম্বা random লেখা (`openssl rand -hex 32`)
+- `CREDENTIALS_KEY`: `openssl rand -base64 32`; নিচের seed চালানোর সময়ও **এই একই key** দিতে হবে (courier/SMS-এর তথ্য এটা দিয়ে lock করা)
 - `COURIER_DEMO=1`: courier-এ আসলে কিছু যায় না, নকল tracking ও status
 
 Database একবার তৈরি করা (নিজের কম্পিউটার থেকে, Neon-এর URL দিয়ে):
 
 ```bash
 cd backend
-DATABASE_URL='postgres://…?sslmode=require' ADMIN_USER=owner ADMIN_PASS='শক্ত-password' npm run seed
-DATABASE_URL='postgres://…?sslmode=require' DEMO_PASS='demo1234' npm run demo-seed
+DATABASE_URL='postgres://…?sslmode=require' CREDENTIALS_KEY='…' ADMIN_USER=owner ADMIN_PASS='শক্ত-password' npm run seed
+DATABASE_URL='postgres://…?sslmode=require' CREDENTIALS_KEY='…' DEMO_PASS='demo1234' npm run demo-seed
 ```
 
 Demo-তে: Vercel-এ পেছনের timer চলে না: courier status "Sync" বোতামে আসে, SMS প্রতিটা request-এর শেষে যায় (পরীক্ষা mode)।
