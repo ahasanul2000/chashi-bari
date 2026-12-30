@@ -11,8 +11,11 @@ dotenv.config({ quiet: true } as any);
  *   নতুন migration:  npm run migration:generate -- src/migrations/NameHere
  *   চালানো:          npm run migration:run   (server চালু হলেও নিজে থেকে চলে)
  */
-/** Vercel/Neon-এর মতো জায়গায় একটা connection string আসে (DATABASE_URL বা POSTGRES_URL); না থাকলে আলাদা DB_* মান */
-const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+/**
+ * Vercel/Neon-এর মতো জায়গায় একটা connection string আসে (DATABASE_URL বা POSTGRES_URL); না থাকলে আলাদা DB_* মান।
+ * APP_DATABASE_URL সবার আগে: Neon integration-এর DATABASE_URL (demo database) বদলানো যায় না, তাই আসল database এখানে।
+ */
+const dbUrl = () => process.env.APP_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 
 export const dbOptions = (): DataSourceOptions => ({
   type: 'postgres',

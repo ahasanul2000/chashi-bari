@@ -123,6 +123,19 @@ Phase 5: repack, batch ও মেয়াদ (organic ও পচনশীল �
 
 **প্রথম ব্যবহারের আগে যাচাই:** courier-দের API document merchant login-এর পেছনে থাকে; এখানের adapter তাদের প্রকাশিত SDK ও document-এর কপি দেখে লেখা আর নকল server দিয়ে পরীক্ষা করা। আসল account-এ প্রথমে ১-২টা অর্ডার পাঠিয়ে (Pathao/RedX sandbox-এ আগে) দেখে নিন, বিশেষ করে webhook আর Steadfast-এর payment তালিকা।
 
+## Vercel-এ আসল (live) site
+
+২০২৬-১২-৩০ থেকে `chashi-bari.vercel.app` আসল ব্যবহারের জন্য, demo নয়। Production-এ যা আলাদা:
+
+- `APP_DATABASE_URL`: আসল database (`heshel_live`)। এটা থাকলে `DATABASE_URL` ধরা হয় না। Demo-র তথ্য একই Neon project-এর `neondb`-তে আগের মতোই আছে।
+- `COURIER_DEMO` নেই, তাই courier-এ পাঠালে **আসল parcel** তৈরি হয়।
+- `JWT_SECRET` demo-র থেকে আলাদা।
+- Vercel-এ প্রতি ঘণ্টার খোঁজ চলে না: courier-এর webhook বসানো জরুরি, না হলে "এখনই খোঁজ নিন" চাপতে হবে।
+
+নতুন migration যোগ করলে deploy-এর আগে নিজে চালাতে হবে: `APP_DATABASE_URL='…' npm run migration:run`।
+
+**সাবধান:** `demo-seed` কখনো `APP_DATABASE_URL` দিয়ে চালাবেন না।
+
 ## Vercel-এ demo (client-কে দেখানোর জন্য)
 
 দুটো Vercel project, একই repo থেকে:
