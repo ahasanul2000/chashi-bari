@@ -147,7 +147,7 @@ function Invoice({ o, b, s, small }: { o: Order; b?: Business; s?: InvoiceSettin
         <div className="flex min-w-0 items-start gap-3">
           {showLogo && <img src={b!.logo!} alt="" className={cn('shrink-0 object-contain', small ? 'size-12' : 'size-16')} />}
           <div className="min-w-0">
-            <div className={cn('font-bold leading-tight', small ? 'text-base' : 'text-xl')}>{b?.name || 'Chashi Bari'}</div>
+            <div className={cn('font-bold leading-tight', small ? 'text-base' : 'text-xl')}>{b?.name || 'Heshel Ghor'}</div>
             {b?.address && <div className="mt-0.5 whitespace-pre-line text-neutral-600">{b.address}</div>}
             <div className="num mt-0.5 text-neutral-600">{[b?.phone, b?.email, b?.website].filter(Boolean).join(' · ')}</div>
           </div>
@@ -228,7 +228,7 @@ function Receipt({ o, b, s }: { o: Order; b?: Business; s?: InvoiceSettings }) {
     <article className="doc font-mono text-[11px] leading-snug">
       <header className="text-center">
         {showLogo && <img src={b!.logo!} alt="" className="mx-auto mb-1 size-12 object-contain grayscale" />}
-        <div className="font-sans text-sm font-bold">{b?.name || 'Chashi Bari'}</div>
+        <div className="font-sans text-sm font-bold">{b?.name || 'Heshel Ghor'}</div>
         {b?.address && <div className="whitespace-pre-line">{b.address}</div>}
         {b?.phone && <div>{b.phone}</div>}
       </header>
@@ -287,7 +287,7 @@ function Label({ o, b }: { o: Order; b?: Business }) {
         <div className="flex items-end justify-between gap-2 border-t border-neutral-400 px-2 py-1 text-[9.5px]">
           <div className="min-w-0">
             <span className="text-neutral-500">{t(OR.from)}: </span>
-            <span className="font-semibold">{b?.name || 'Chashi Bari'}</span>{b?.phone && <span className="num"> · {b.phone}</span>}
+            <span className="font-semibold">{b?.name || 'Heshel Ghor'}</span>{b?.phone && <span className="num"> · {b.phone}</span>}
           </div>
           <div className="num shrink-0 text-right">{t(OR.itemsCount(count))} · {date(o.date)}</div>
         </div>

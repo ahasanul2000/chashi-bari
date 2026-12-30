@@ -63,7 +63,7 @@ export default function Pos() {
   const patch = useCallback((p: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => setD((x) => ({ ...x, ...(typeof p === 'function' ? p(x) : p) })), []);
 
   useEffect(() => { sessionStorage.setItem(KEY, JSON.stringify(d)); }, [d]);
-  useEffect(() => { document.title = `${t(SH.posTitle)} · Chashi Bari`; }, []);
+  useEffect(() => { document.title = `${t(SH.posTitle)} · Heshel Ghor`; }, []);
   // গুদাম: আগেরটা না থাকলে নিজের default
   useEffect(() => {
     if (!wh.list.length) return;

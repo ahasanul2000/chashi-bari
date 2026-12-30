@@ -76,13 +76,9 @@ function useTheme() {
 function Brand() {
   return (
     <Link to="/" className="flex items-center gap-2.5 px-2">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-sidebar-active/15 text-sidebar-active">
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round">
-          <path d="M12 21V9m0 0c0-2.5 1.8-4.5 4.5-4.5 0 2.5-1.8 4.5-4.5 4.5Zm0 4c0-2.5-1.8-4.5-4.5-4.5 0 2.5 1.8 4.5 4.5 4.5Zm0 4.5c0-2.5 1.8-4.5 4.5-4.5 0 2.5-1.8 4.5-4.5 4.5Z" />
-        </svg>
-      </span>
+      <img src="/favicon.svg" alt="" className="size-9 shrink-0 rounded-lg" />
       <span className="leading-tight">
-        <span className="block text-[15px] font-semibold text-white">Chashi Bari</span>
+        <span className="block text-[15px] font-semibold text-white">Heshel Ghor</span>
         <span className="block text-[11px] text-sidebar-muted">{t(L.brandTag)}</span>
       </span>
     </Link>
@@ -210,7 +206,7 @@ export function LangSwitch({ className }: { className?: string }) {
 
 /** প্রতিটা পাতার শিরোনাম + বোতাম */
 export function PageHeader({ title, description, actions, back, badge }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: string; badge?: ReactNode }) {
-  useEffect(() => { if (typeof title === 'string') document.title = `${title} · Chashi Bari`; }, [title]);
+  useEffect(() => { if (typeof title === 'string') document.title = `${title} · Heshel Ghor`; }, [title]);
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">

@@ -346,7 +346,7 @@ describe('SMS', () => {
     const r = await smsCtl.send({ phone: '01711999888', message: 'পরীক্ষা {business}' }, u).catch((e) => e);
     assert.match(r.message ?? r.response?.message, /Balance শেষ|insufficient/i);
     const logs: any = await smsCtl.logs({ status: 'failed' } as any, u);
-    assert.equal(logs.rows[0].message, 'পরীক্ষা Chashi Bari');
+    assert.equal(logs.rows[0].message, 'পরীক্ষা হেঁশেল ঘর (Heshel Ghor)');
     fake.smsFail = false;
     const again: any = await smsCtl.retry(logs.rows[0].id);
     assert.equal(again.status, 'sent');

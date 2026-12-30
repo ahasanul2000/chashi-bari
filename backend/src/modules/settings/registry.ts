@@ -41,7 +41,7 @@ export const COURIER_PROVIDERS: { key: string; label: Msg; api: boolean; fields:
 ];
 
 export const DEFAULT_SETTINGS: Record<string, any> = {
-  business: { name: 'Chashi Bari', phone: '', email: '', address: '', website: '', logo: null },
+  business: { name: 'হেঁশেল ঘর (Heshel Ghor)', phone: '', email: '', address: '', website: '', logo: null },
   invoice: { paperSize: 'A5', footerNote: 'ধন্যবাদ! আবার আসবেন।', showSku: true, showCustomerPhone: true, showLogo: true },
   orders: { codAlertDays: 7, riskReturns: 2, defaultPackagingCost: 0, requireAdvanceForRisky: false },
 };

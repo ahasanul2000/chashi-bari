@@ -30,16 +30,14 @@ export default function Login() {
         <div className="absolute -right-24 -top-24 size-96 rounded-full bg-sidebar-active/10 blur-3xl" />
         <div className="absolute -bottom-32 -left-16 size-96 rounded-full bg-emerald-400/10 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-sidebar-active/15 text-sidebar-active">
-            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M12 21V9m0 0c0-2.5 1.8-4.5 4.5-4.5 0 2.5-1.8 4.5-4.5 4.5Zm0 4c0-2.5-1.8-4.5-4.5-4.5 0 2.5 1.8 4.5 4.5 4.5Zm0 4.5c0-2.5 1.8-4.5 4.5-4.5 0 2.5-1.8 4.5-4.5 4.5Z" /></svg>
-          </span>
-          <span className="text-lg font-semibold">Chashi Bari</span>
+          <img src="/favicon.svg" alt="" className="size-14 rounded-xl" />
+          <span className="text-lg font-semibold">Heshel Ghor</span>
         </div>
         <div className="relative max-w-md">
           <h2 className="text-3xl font-semibold leading-snug">{t(AU.heroTitle)}</h2>
           <p className="mt-4 text-sidebar-foreground/80">{t(AU.heroText)}</p>
         </div>
-        <p className="relative text-sm text-sidebar-muted">© {new Date().getFullYear()} Chashi Bari</p>
+        <p className="relative text-sm text-sidebar-muted">© {new Date().getFullYear()} Heshel Ghor</p>
       </div>
 
       <div className="relative flex items-center justify-center p-6">

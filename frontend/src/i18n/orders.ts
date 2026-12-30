@@ -244,7 +244,7 @@ export const OR = {
   paid: ['পরিশোধ', 'Paid'],
   due: ['বাকি', 'Due'],
   thanks: ['আমাদের সাথে থাকার জন্য ধন্যবাদ', 'Thank you for your order'],
-  printedBy: ['Chashi Bari দিয়ে ছাপা', 'Printed by Chashi Bari'],
+  printedBy: ['হেঁশেল ঘর দিয়ে ছাপা', 'Printed by Heshel Ghor'],
   to: ['প্রাপক', 'To'],
   from: ['প্রেরক', 'From'],
   collect: ['আদায়', 'Collect'],
