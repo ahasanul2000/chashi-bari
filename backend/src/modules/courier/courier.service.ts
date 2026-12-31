@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { AuthUser } from '../../auth/decorators';
 import { decryptJson } from '../../common/crypto';
@@ -319,9 +319,12 @@ export class CourierService implements OnApplicationBootstrap, OnApplicationShut
     const a = adapterFor(c.provider);
     if (!a?.webhook) throw new NotFoundException();
     const res = a.webhook(this.ctx(c), headers, body);
+    let failed = false;
     for (const u of res.updates) {
-      try { await this.apply(c, u, 'webhook'); } catch (e) { this.log.warn(`webhook ${c.name}: ${errText(e)}`); }
+      try { await this.apply(c, u, 'webhook'); } catch (e) { failed = true; this.log.warn(`webhook ${c.name}: ${errText(e)}`); }
     }
+    // বসানো যায়নি (যেমন database সাময়িক বন্ধ): 5xx দিলে courier আবার পাঠায়। Transaction ফিরে গেছে, তাই দুবার হিসাব হয় না
+    if (failed) throw new ServiceUnavailableException();
     return res;
   }
 

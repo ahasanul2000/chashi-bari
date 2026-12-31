@@ -183,6 +183,16 @@ describe('Steadfast', () => {
     await ctl.send({ courierId: sf.id, ids: [id2] }, u);
     const o = await order(id2);
     const body = { notification_type: 'delivery_status', consignment_id: Number(o.consignmentId), invoice: o.code, cod_amount: 1500, status: 'delivered', delivery_charge: 60, tracking_message: 'Delivered', updated_at: '2026-12-09 12:00:00' };
+    // অন্য ধরনের event-এ status থাকলেও অর্ডার বদলায় না
+    for (const t of ['cancel_request', 'return_request', 'consignment_update', 'tracking_update']) {
+      const x = await couriers.webhook('sf-hook-token', {}, { ...body, notification_type: t, status: 'cancelled' });
+      assert.equal(x.status, 200);
+    }
+    assert.equal((await order(id2)).status, 'shipped');
+    // বসাতে না পারলে 503 (courier আবার পাঠাবে), পরের বার ঠিকমতো বসে
+    const apply = couriers.apply;
+    couriers.apply = async () => { throw new Error('db down'); };
+    try { await assert.rejects(() => couriers.webhook('sf-hook-token', {}, body), (e: any) => e.getStatus() === 503); } finally { couriers.apply = apply; }
     const r = await couriers.webhook('sf-hook-token', {}, body);
     assert.equal(r.status, 200);
     let d = await order(id2);

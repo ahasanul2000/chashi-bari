@@ -94,7 +94,7 @@ export class CourierWebhookController {
       for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v);
       res.status(r.status ?? 200).json(r.body ?? { ok: true });
     } catch (e: any) {
-      const status = e instanceof HttpException ? e.getStatus() : e instanceof CourierApiError && e.status ? e.status : 400;
+      const status = e instanceof HttpException ? e.getStatus() : e instanceof CourierApiError && e.status ? e.status : 500; // 4xx দিলে courier আর পাঠায় না
       res.status(status).json({ message: status === 404 ? 'not found' : tr('ভুল', 'error') });
     }
   }

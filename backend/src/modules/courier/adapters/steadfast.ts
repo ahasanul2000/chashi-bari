@@ -64,7 +64,8 @@ export const steadfast: CourierAdapter = {
   webhook(_ctx, _h, b) {
     const updates: StatusUpdate[] = [];
     const type = String(b?.notification_type ?? '').toLowerCase();
-    if (b?.consignment_id && (type === 'delivery_status' || b?.status)) {
+    // শুধু delivery_status-ই parcel-এর অবস্থা। cancel_request, consignment_update ইত্যাদিতেও status থাকতে পারে, কিন্তু সেটা অনুরোধের অবস্থা
+    if (b?.consignment_id && b?.status && (type === 'delivery_status' || !type)) {
       const raw = String(b.status ?? '').toLowerCase();
       updates.push({
         consignmentId: String(b.consignment_id), invoice: str(b.invoice), rawStatus: raw, state: steadfastState(raw),
@@ -72,7 +73,7 @@ export const steadfast: CourierAdapter = {
         charge: num(b.delivery_charge), at: str(b.updated_at), raw: b,
       });
     }
-    // tracking_update শুধু বার্তা: অবস্থা বদলায় না, তাই আলাদা করে রাখা হয় না
+    // বাকি event (tracking_update, payment_request…) অবস্থা বদলায় না, তাই রাখা হয় না; উত্তর 200
     return { updates, status: 200, body: { status: 'success', message: 'Webhook received' } };
   },
 
