@@ -10,7 +10,7 @@ import { ConfirmProvider } from './components/ui/overlay';
 import { TooltipProvider } from './components/ui/core';
 import './index.css';
 
-if (localStorage.getItem('cb.theme') === 'dark') document.documentElement.classList.add('dark');
+if (localStorage.getItem('hg.theme') === 'dark') document.documentElement.classList.add('dark');
 
 const qc = new QueryClient({
   defaultOptions: {

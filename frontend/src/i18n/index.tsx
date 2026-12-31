@@ -12,7 +12,7 @@ export type Lang = 'bn' | 'en';
 export type Msg = readonly [bn: string, en: string];
 export type Dict = Record<string, Msg | ((...a: any[]) => Msg)>;
 
-const KEY = 'cb.lang';
+const KEY = 'hg.lang';
 let current: Lang = localStorage.getItem(KEY) === 'en' ? 'en' : 'bn';
 document.documentElement.lang = current;
 

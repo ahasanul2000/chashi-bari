@@ -7,7 +7,7 @@
 export type ParcelState = 'pending' | 'in_transit' | 'hold' | 'delivered' | 'partial' | 'returned' | 'cancelled' | 'unknown';
 
 export interface ParcelInput {
-  /** আমাদের অর্ডার নম্বর (CB-2612-0001) — courier-এর কাছে invoice/merchant order id */
+  /** আমাদের অর্ডার নম্বর (HG-2612-0001) — courier-এর কাছে invoice/merchant order id */
   invoice: string;
   name: string;
   phone: string;

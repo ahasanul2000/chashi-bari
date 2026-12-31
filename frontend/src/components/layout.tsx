@@ -65,10 +65,10 @@ export function useHomePath() {
 }
 
 function useTheme() {
-  const [dark, setDark] = useState(() => localStorage.getItem('cb.theme') === 'dark');
+  const [dark, setDark] = useState(() => localStorage.getItem('hg.theme') === 'dark');
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem('cb.theme', dark ? 'dark' : 'light');
+    localStorage.setItem('hg.theme', dark ? 'dark' : 'light');
   }, [dark]);
   return { dark, toggle: () => setDark((d) => !d) };
 }

@@ -91,7 +91,7 @@ describe('অনলাইন অর্ডার', () => {
   test('নতুন customer তৈরি হয়; confirm করলে মাল আটকায়, হাতের stock নয়', async () => {
     const r = await orders.create(online({ payments: [{ accountId: bkash.id, amount: 200 }] }), u);
     id = r.id;
-    assert.match(r.code, /^CB-\d{4}-0001$/);
+    assert.match(r.code, /^HG-\d{4}-0001$/);
     assert.equal(r.total, 1570);
     assert.equal(r.status, 'pending');
     const c = await ds.getRepository(Customer).findOneByOrFail({ phone: '01711000001' });

@@ -32,7 +32,7 @@ interface Draft {
 }
 interface SaleResult { id: number; code: string; total: number; paid: number; due: number; change: number; customer: string | null }
 
-const KEY = 'cb.pos.draft';
+const KEY = 'hg.pos.draft';
 const n = (v: string) => (v === '' || isNaN(Number(v)) ? 0 : Number(v));
 const PHONE = /^01[3-9]\d{8}$/;
 const normPhone = (v: string) => { const d = enDigits(v).replace(/[^\d]/g, ''); return d.startsWith('880') ? d.slice(2) : d.startsWith('88') && d.length === 13 ? d.slice(2) : d; };

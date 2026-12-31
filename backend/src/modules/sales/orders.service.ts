@@ -12,7 +12,7 @@ import { StockService } from '../inventory/stock.service';
 import { SmsService } from '../sms/sms.service';
 import { keptValue, orderTotals } from './order-math';
 
-export const CODE_PREFIX: Record<OrderChannel, string> = { online: 'CB', pos: 'PS', wholesale: 'WH' };
+export const CODE_PREFIX: Record<OrderChannel, string> = { online: 'HG', pos: 'PS', wholesale: 'WH' };
 /** Ship-এর আগের অবস্থা: পণ্য ও দাম বদলানো যায় */
 export const EDITABLE: OrderStatus[] = ['pending', 'confirmed', 'packed'];
 /** এই অবস্থায় মাল আটকানো থাকে */

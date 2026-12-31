@@ -4,7 +4,7 @@ import { C } from '@/i18n/common';
 
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api' });
 
-const TOKEN = 'cb.token';
+const TOKEN = 'hg.token';
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN),
   set: (t: string) => localStorage.setItem(TOKEN, t),

@@ -65,7 +65,7 @@ async function main() {
   const ownerUser = await ds.getRepository(User).createQueryBuilder('u').innerJoin('u.roles', 'r').where('r.isOwner').orderBy('u.id').getOneOrFail();
   const demoPass = process.env.DEMO_PASS || 'demo1234';
   let demo = await ds.getRepository(User).findOne({ where: { username: 'demo' } });
-  if (!demo) demo = await ds.getRepository(User).save({ name: 'Demo (Chashi Bari)', username: 'demo', roles: [owner], warehouses: [], passwordHash: await bcrypt.hash(demoPass, 10) });
+  if (!demo) demo = await ds.getRepository(User).save({ name: 'Demo (Heshel Ghor)', username: 'demo', roles: [owner], warehouses: [], passwordHash: await bcrypt.hash(demoPass, 10) });
   const u: AuthUser = { id: ownerUser.id, name: ownerUser.name, username: ownerUser.username, roles: ['Owner'], isOwner: true, permissions: ALL_PERMISSIONS, warehouseIds: null };
 
   const get = <T>(c: new (...a: any[]) => T) => app.get(c, { strict: false });
@@ -74,7 +74,7 @@ async function main() {
   const svc = get(OrdersService), couriers = get(CourierService), sms = get(SmsService), stock = get(StockService);
 
   // ── ব্যবসার তথ্য, SMS (পরীক্ষা mode), courier ──
-  await ds.getRepository(Setting).save({ key: 'business', value: { name: 'চাষী বাড়ি (Chashi Bari)', phone: '01711-000000', email: 'hello@chashibari.example', address: 'বাড়ি ১২, রোড ৫, মিরপুর ১০, ঢাকা ১২১৬', website: 'facebook.com/chashibari', logo: null } });
+  await ds.getRepository(Setting).save({ key: 'business', value: { name: 'হেঁশেল ঘর (Heshel Ghor)', phone: '01711-000000', email: 'hello@heshelghor.example', address: 'বাড়ি ১২, রোড ৫, মিরপুর ১০, ঢাকা ১২১৬', website: 'facebook.com/heshelghor', logo: null } });
   const smsDefaults = await sms.settings();
   await sms.save({ enabled: true, provider: 'log', events: { ...smsDefaults.events, order_delivered: { ...smsDefaults.events.order_delivered, on: true } } }, {});
   const sf = await settings.createCourier({ provider: 'steadfast', name: 'Steadfast', isDefault: true, credentials: { apiKey: 'demo-key', secretKey: 'demo-secret' } });

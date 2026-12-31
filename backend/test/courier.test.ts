@@ -58,7 +58,7 @@ async function startFake() {
       }
       if (!String(req.headers.authorization ?? '').startsWith('Bearer tok')) return send(401, { message: 'Unauthenticated' });
       if (q === '/city-list') return send(200, { data: { data: [{ city_id: 1, city_name: 'Dhaka' }, { city_id: 2, city_name: 'Chittagong' }] } });
-      if (q === '/stores') return send(200, { data: { data: [{ store_id: 77, store_name: 'Chashi Bari' }] } });
+      if (q === '/stores') return send(200, { data: { data: [{ store_id: 77, store_name: 'Heshel Ghor' }] } });
       if (q === '/orders' && req.method === 'POST') {
         if (body.recipient_city === null) return send(422, { message: 'city null' });
         const id = 'DP' + (fake.pa.size + 1);
@@ -244,7 +244,7 @@ describe('Steadfast', () => {
 describe('Pathao', () => {
   test('token নিয়ে store যাচাই; এলাকা না বাছলেও parcel যায় (city key পাঠানো হয় না)', async () => {
     const t = await couriers.test(pa.id);
-    assert.equal(t.info, 'Chashi Bari');
+    assert.equal(t.info, 'Heshel Ghor');
     const cities = await couriers.locations(pa.id, 'city', {});
     assert.equal(cities[0].name, 'Dhaka');
     const id = await newOrder();

@@ -1,4 +1,4 @@
-# Chashi Bari — ব্যবসা পরিচালনা (Admin Panel)
+# হেঁশেল ঘর (Heshel Ghor) — ব্যবসা পরিচালনা (Admin Panel)
 
 **এখন পর্যন্ত (Phase 4):** Steadfast, Pathao, RedX-এ এক click-এ বা একসাথে অনেক parcel পাঠানো, courier-এর status নিজে থেকে (webhook ও প্রতি ঘণ্টায় খোঁজ), courier-এর হিসাব থেকে payout মেলানো, customer-কে SMS (অর্ডার নিশ্চিত, পাঠানো, পৌঁছানো) ও SMS-এর খাতা। সাথে Phase 3-এর সব: অনলাইন অর্ডার (confirm → pack → ship → delivered/return), দোকানে বিক্রি (POS), wholesale ও বাকিতে বিক্রি, invoice/label/receipt ছাপা, COD ও courier payout মেলানো, খরচ, টাকার account (Cash, bKash, ব্যাংক), লাভ-ক্ষতি ও অন্যান্য report। সাথে Phase 2-এর সব: পণ্য ও size, একাধিক গুদামের stock, transfer, কেনা ও supplier-এর হিসাব, customer, settings, নিজের মত role ও অনুমতি, কাজের লগ, বাংলা/English।
 
@@ -10,7 +10,7 @@
 
 ## প্রথমবার চালানো
 
-1. PostgreSQL-এ database ও user বানান (যেমন `chashi_bari` / `chashi`)।
+1. PostgreSQL-এ database ও user বানান (যেমন `heshel_ghor` / `heshel`)।
 2. `backend/.env.example` কপি করে `backend/.env` বানান, মানগুলো পূরণ করুন:
    - `JWT_SECRET` — কমপক্ষে ৩২ অক্ষর (`openssl rand -base64 32`)
    - `CREDENTIALS_KEY` — courier-এর key encrypt করার চাবি (`openssl rand -base64 32`)। **হারালে সংরক্ষিত courier key আর খোলা যাবে না।**
@@ -65,7 +65,7 @@ Server চালু হলে বাকি migration নিজে থেকে �
 - **টাকা** — প্রতিটা টাকার আসা-যাওয়া `account_entry`-এ এক সারি (+ ঢুকল, − বেরোল): advance, দোকানের টাকা, বাকি আদায়, courier payout, supplier payment, খরচ, refund, account-এর মধ্যে transfer। কিছু মোছা হয় না; বাতিল করলে উল্টো সারি পড়ে। Account-এর balance = সব সারির যোগফল।
 - **Customer-এর বাকি** = দোকান/wholesale বিক্রি − পাওয়া টাকা। অর্ডার না বেছে টাকা নিলে পুরনো invoice আগে শোধ হয়। বাকির সীমা পার হলে বিক্রি আটকায় (Manager ছাড়া)। ২টা (settings-এ বদলানো যায়) return হলে customer "ঝুঁকিপূর্ণ"।
 - **লাভ-ক্ষতি** = বিক্রি + রাখা advance − বিক্রি হওয়া মালের ক্রয় মূল্য − courier/COD charge − packaging − return-এর ক্ষতি − খরচ (transfer charge সহ) − নষ্ট/সমন্বয়ে stock-এর ক্ষতি।
-- **নম্বর** — `CB-2612-0001` (অনলাইন অর্ডার), `PS-…` (দোকান), `WH-…` (wholesale), `CP-…` (customer-এর টাকা), `CO-…` (courier payout), `EX-…` (খরচ), `AT-…` (account transfer), `PU-…` (কেনা), `TR-…` (transfer), `SP-…` (supplier payment), `OS/WS/ADJ-…` (stock ঠিক করা)। মাস অনুযায়ী নতুন করে গোনা শুরু।
+- **নম্বর** — `HG-2612-0001` (অনলাইন অর্ডার), `PS-…` (দোকান), `WH-…` (wholesale), `CP-…` (customer-এর টাকা), `CO-…` (courier payout), `EX-…` (খরচ), `AT-…` (account transfer), `PU-…` (কেনা), `TR-…` (transfer), `SP-…` (supplier payment), `OS/WS/ADJ-…` (stock ঠিক করা)। মাস অনুযায়ী নতুন করে গোনা শুরু।
 
 ## Courier API ও SMS
 
@@ -125,7 +125,9 @@ Phase 5: repack, batch ও মেয়াদ (organic ও পচনশীল �
 
 ## Vercel-এ আসল (live) site
 
-২০২৬-১২-৩০ থেকে `chashi-bari.vercel.app` আসল ব্যবহারের জন্য, demo নয়। Production-এ যা আলাদা:
+Site: **https://heshel-ghor.vercel.app** (পুরনো `chashi-bari.vercel.app`-ও চলে; Vercel project-এর নাম এখনো `chashi-bari`)।
+
+২০২৬-১২-৩০ থেকে এটা আসল ব্যবহারের জন্য, demo নয়। Production-এ যা আলাদা:
 
 - `APP_DATABASE_URL`: আসল database (`heshel_live`)। এটা থাকলে `DATABASE_URL` ধরা হয় না। Demo-র তথ্য একই Neon project-এর `neondb`-তে আগের মতোই আছে।
 - `COURIER_DEMO` নেই, তাই courier-এ পাঠালে **আসল parcel** তৈরি হয়।
