@@ -29,7 +29,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             </div>
             <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2 -mt-1" aria-label={t(C.close)}><X /></Button></D.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
           {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-5 py-3 rounded-b-xl">{footer}</div>}
         </D.Content>
       </D.Portal>
@@ -53,7 +53,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
             </div>
             <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2" aria-label={t(C.close)}><X /></Button></D.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
           {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/40 px-5 py-3">{footer}</div>}
         </D.Content>
       </D.Portal>

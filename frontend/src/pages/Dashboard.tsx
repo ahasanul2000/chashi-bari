@@ -175,7 +175,7 @@ function TrendCard({ trend }: { trend: NonNullable<DashboardData['trend']> }) {
         actions={<Button variant="ghost" size="sm" onClick={() => setTable((v) => !v)} aria-expanded={table}>{t(table ? F.chartHide : F.chartTable)}</Button>} />
       <div className="p-5">
         {table ? (
-          <div className="max-h-56 overflow-y-auto rounded-lg border">
+          <div className="relative max-h-56 overflow-y-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted text-[13px] text-muted-foreground"><tr><th className="px-3 py-1.5 text-left font-medium">{t(F.period)}</th><th className="px-3 py-1.5 text-right font-medium">{t(F.orders)}</th><th className="px-3 py-1.5 text-right font-medium">{t(F.rSales)}</th></tr></thead>
               <tbody>{[...trend].reverse().map((x) => <tr key={x.date} className="border-t"><td className="px-3 py-1.5">{date(x.date)}</td><td className="num px-3 py-1.5 text-right">{x.orders}</td><td className="num px-3 py-1.5 text-right">{money(x.sales)}</td></tr>)}</tbody>

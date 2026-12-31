@@ -231,7 +231,7 @@ function PayoutDialog({ open, onOpenChange, courier, orders, onDone, courierAmou
           <Field label={t(F.intoAccount)} required><Select value={accountId} onChange={setAccountId} options={acc.options} /></Field>
           <Field label={t(F.courierInvoice)} htmlFor="po-ref"><Input id="po-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t(F.courierInvoicePh)} maxLength={80} className="num" /></Field>
         </div>
-        <div className="max-h-[40vh] overflow-y-auto rounded-lg border">
+        <div className="relative max-h-[40vh] overflow-y-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-muted text-[13px] text-muted-foreground">
               <tr><th className="px-3 py-2 text-left font-medium">{t(F.order)}</th><th className="px-3 py-2 text-right font-medium">{t(F.expected)}</th><th className="w-36 px-3 py-2 text-right font-medium">{t(F.received)}</th></tr>

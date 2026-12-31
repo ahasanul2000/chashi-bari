@@ -314,7 +314,7 @@ export function BulkSendDialog({ ids, onClose }: { ids: number[] | null; onClose
         {showErrors && bad.length > 0 && <Warn>{t(CR.needAreaX(bad.length))}</Warn>}
         {failCount > 0 && <Warn>{t(CR.bulkFailedX(failCount))}</Warn>}
         {rows.length > 0 && (
-          <div className="max-h-[55vh] overflow-y-auto rounded-lg border" role="table" aria-label={t(CR.bulkSend)}>
+          <div className="relative max-h-[55vh] overflow-y-auto rounded-lg border" role="table" aria-label={t(CR.bulkSend)}>
             {/* বড় পর্দায় টেবিলের মত, মোবাইলে প্রতিটা অর্ডার আলাদা card */}
             <div role="row" className={cn('sticky top-0 z-10 hidden gap-3 bg-muted px-3 py-2 text-[13px] font-medium text-muted-foreground sm:grid', grid)}>
               <span role="columnheader">{t(CR.colOrder)}</span>
