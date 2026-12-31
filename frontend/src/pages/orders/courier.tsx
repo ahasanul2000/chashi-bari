@@ -30,9 +30,10 @@ export function useApiCouriers() {
 }
 
 /** Customer-এর জন্য courier-এর tracking পাতা */
-export function trackingUrl(o: Pick<Order, 'courier' | 'trackingCode' | 'consignmentId' | 'customerPhone'>) {
+export function trackingUrl(o: Pick<Order, 'courier' | 'trackingCode' | 'consignmentId' | 'customerPhone' | 'courierMeta'>) {
   const p = o.courier?.provider;
-  if (p === 'steadfast' && o.trackingCode) return `https://steadfast.com.bd/t/${encodeURIComponent(o.trackingCode)}`;
+  // Steadfast parcel তৈরির সময় নিজে link দেয় (code থেকে বানানো যায় না)
+  if (o.courierMeta?.trackingLink) return o.courierMeta.trackingLink;
   if (p === 'pathao' && (o.consignmentId || o.trackingCode)) {
     return `https://merchant.pathao.com/tracking?consignment_id=${encodeURIComponent(o.consignmentId ?? o.trackingCode!)}${o.customerPhone ? `&phone=${encodeURIComponent(o.customerPhone)}` : ''}`;
   }

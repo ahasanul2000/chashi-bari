@@ -29,7 +29,6 @@ const MSG: Record<string, string> = {
 export const steadfast: CourierAdapter = {
   key: 'steadfast',
   areaLevels: [],
-  trackingUrl: (code) => `https://steadfast.com.bd/t/${encodeURIComponent(code)}`,
 
   async test(ctx) {
     const balance = await this.balance!(ctx);
@@ -51,7 +50,8 @@ export const steadfast: CourierAdapter = {
     });
     const c = r?.consignment;
     if (!c?.consignment_id) throw new CourierApiError(r?.message || 'Steadfast: consignment পাওয়া যায়নি', undefined, r);
-    return { consignmentId: String(c.consignment_id), trackingCode: String(c.tracking_code ?? c.consignment_id), rawStatus: str(c.status), charge: null, raw: r };
+    const link = str(c.tracking_link);
+    return { consignmentId: String(c.consignment_id), trackingCode: String(c.tracking_code ?? c.consignment_id), trackingLink: link && /^https:\/\//i.test(link) ? link : null, rawStatus: str(c.status), charge: null, raw: r };
   },
 
   async status(ctx, ref) {

@@ -114,7 +114,7 @@ export interface Order {
   /** Phase 4: courier API */
   consignmentId: string | null; courierStatus: string | null; courierMessage: string | null; courierStatusAt: string | null;
   /** নিজে থেকে মেলানো যায়নি — মানুষের দেখা দরকার */
-  courierAlert: string | null; courierMeta: { area?: AreaPick | null; cod?: number; weightGrams?: number } | null;
+  courierAlert: string | null; courierMeta: { area?: AreaPick | null; cod?: number; weightGrams?: number; trackingLink?: string } | null;
   codAmount: number | null; codCollected: number | null; courierCharge: number; codCharge: number; returnCharge: number; packagingCost: number;
   /** courier-এর কাছে পাওনা (মাইনাস = আমরা দেব) */
   courierNet: number; returnReceivedAt: string | null; shippedAt: string | null; closedAt: string | null;

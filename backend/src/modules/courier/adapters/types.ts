@@ -26,6 +26,8 @@ export interface ParcelInput {
 export interface ParcelCreated {
   consignmentId: string;
   trackingCode: string;
+  /** courier-এর দেওয়া customer-এর tracking পাতা (Steadfast: প্রতিটা parcel-এর আলাদা গোপন link, code থেকে বানানো যায় না) */
+  trackingLink?: string | null;
   /** courier-এর বলা delivery charge, জানা থাকলে */
   charge?: number | null;
   rawStatus?: string | null;

@@ -156,7 +156,7 @@ export class CourierService implements OnApplicationBootstrap, OnApplicationShut
           await this.ds.transaction(async (em) => {
             await this.orders.ship(em, id, {
               courierId: c.id, trackingCode: created.trackingCode, courierCharge: created.charge ?? null,
-              api: { consignmentId: created.consignmentId, rawStatus: created.rawStatus ?? null, meta: { area, cod, weightGrams: b.weights?.[String(id)] ?? this.weight(o) } },
+              api: { consignmentId: created.consignmentId, rawStatus: created.rawStatus ?? null, meta: { area, cod, weightGrams: b.weights?.[String(id)] ?? this.weight(o), ...(created.trackingLink ? { trackingLink: created.trackingLink } : {}) } },
             }, u);
             if (o.customer && area) await em.query(`UPDATE customer SET "courierAreas" = "courierAreas" || jsonb_build_object($2::text, $3::jsonb) WHERE id = $1`, [o.customer.id, c.provider, JSON.stringify(area)]);
             await this.recordEvent(em, c, o.id, 'api', { consignmentId: created.consignmentId, trackingCode: created.trackingCode, rawStatus: created.rawStatus ?? 'created', state: 'pending', charge: created.charge ?? null, raw: created.raw }, 'shipped');

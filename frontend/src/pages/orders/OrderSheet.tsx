@@ -250,7 +250,7 @@ function CourierBlock({ o }: { o: Order }) {
       <div className="space-y-3 rounded-lg border p-4">
         <InfoList cols={3} items={[
           { label: t(OR.courier), value: o.courier?.name },
-          { label: t(OR.tracking), value: o.trackingCode ? <span className="inline-flex items-center gap-1"><span className="num">{o.trackingCode}</span><Button variant="ghost" size="icon-sm" className="size-6" onClick={() => copyText(o.trackingCode!, t(OR.trackingCopied))} aria-label={t(OR.copyTracking)}><Copy className="size-3" /></Button></span> : null },
+          { label: t(OR.tracking), value: o.trackingCode ? <span className="flex min-w-0 items-start gap-1"><span className="num min-w-0 break-all">{o.trackingCode}</span><Button variant="ghost" size="icon-sm" className="size-6 shrink-0" onClick={() => copyText(o.trackingCode!, t(OR.trackingCopied))} aria-label={t(OR.copyTracking)}><Copy className="size-3" /></Button></span> : null },
           { label: t(OR.shippedAt), value: o.shippedAt ? dateTime(o.shippedAt) : null },
         ]} />
         {(o.consignmentId || o.courierStatus) && <CourierLive o={o} />}

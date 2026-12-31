@@ -86,7 +86,7 @@ export class SmsService implements OnApplicationBootstrap, OnApplicationShutdown
       Object.assign(vars, {
         name: o.customerName ?? '', order: o.code, total: fmt(o.total), paid: fmt(paid), due: fmt(Math.max(o.total - paid, 0)),
         cod: fmt(o.codAmount ?? Math.max(o.total - paid, 0)), courier: o.courier?.name ?? '', tracking: o.trackingCode ?? '',
-        link: (o.courier && o.trackingCode && trackingUrl(o.courier.provider, o.trackingCode, o.customerPhone)) || '',
+        link: o.courierMeta?.trackingLink || (o.courier && o.trackingCode && trackingUrl(o.courier.provider, o.trackingCode, o.customerPhone)) || '',
       });
     }
     return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/[ \t]+/g, ' ').trim();

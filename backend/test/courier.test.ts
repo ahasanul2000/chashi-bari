@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 import { AuthUser } from '../src/auth/decorators';
 import { encryptJson } from '../src/common/crypto';
 import { dbOptions } from '../src/data-source';
-import { CourierAccount, ProductVariant, Product, SmsLog, User, Warehouse } from '../src/entities';
+import { CourierAccount, ProductVariant, Product, SmsLog, User, Warehouse, SalesOrder } from '../src/entities';
 import { CourierController } from '../src/modules/courier/courier.controller';
 import { CourierService } from '../src/modules/courier/courier.service';
 import { StockController } from '../src/modules/inventory/stock.controller';
@@ -42,7 +42,7 @@ async function startFake() {
         if (fake.sfFailNext) { const f = fake.sfFailNext; fake.sfFailNext = null; return send(f.status, f.body); }
         const id = String(++fake.sfSeq);
         fake.sf.set(id, 'in_review');
-        return send(200, { status: 200, message: 'ok', consignment: { consignment_id: Number(id), invoice: body.invoice, tracking_code: 'SFT' + id, cod_amount: body.cod_amount, status: 'in_review' } });
+        return send(200, { status: 200, message: 'ok', consignment: { consignment_id: Number(id), invoice: body.invoice, tracking_code: 'SFT' + id, tracking_link: `https://steadfast.com.bd/tl/secret-${id}`, cod_amount: body.cod_amount, status: 'in_review' } });
       }
       const m = p.match(/^\/sf\/status_by_cid\/(\d+)$/);
       if (m) return send(200, { status: 200, delivery_status: fake.sf.get(m[1]) ?? 'unknown' });
@@ -150,6 +150,10 @@ describe('Steadfast', () => {
     assert.equal(o.status, 'shipped');
     assert.match(o.trackingCode, /^SFT\d+$/);
     assert.ok(o.consignmentId);
+    // customer-এর link courier যা দিয়েছে হুবহু তাই (order-এর পাতা ও SMS-এর {link})
+    const link = `https://steadfast.com.bd/tl/secret-${o.consignmentId}`;
+    assert.equal(o.courierMeta?.trackingLink, link);
+    assert.equal(await sms.render(ds.manager, '{link}', await ds.manager.findOneOrFail(SalesOrder, { where: { id } })), link);
     assert.equal(o.codAmount, 1570);
     assert.equal(await reserved(), 0);
   });
